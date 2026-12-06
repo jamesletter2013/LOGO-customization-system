@@ -1,0 +1,35 @@
+{
+  "schema": "logo-studio-product-search-examples/1",
+  "examples": [
+    {
+      "productId": "photo-20261201-f894927816181c24",
+      "viewId": "search-example-mg2915-scene2",
+      "image": "assets/search-examples/mg2915-scene2.webp",
+      "thumbnail": "assets/search-examples/mg2915-scene2-thumb.webp",
+      "searchId": "f83c843aea26dcd33953ce04fe57cc5d8a66ea05a9c8dd68d30ba202e40eebd4",
+      "sourceSha256": "7cfbd33565d567572cbf9f52df92f5f2daa8c9acf1573b7f3e52a7ab1016afd9",
+      "targetSearchId": "5f1a91b6741fb5674d6d3aebf0122adaf632e180c076bbc095f04ef921aab5cb",
+      "label": "用户确认参考 · 人物端碗1",
+      "sourceFile": "用户确认参考/螺纹大面碗/人物端碗1",
+      "confirmedBy": "user",
+      "confirmedAt": "2026-12-02",
+      "referenceOnly": true,
+      "basis": "用户指定这组商品图片常用_MG_2915空白底图；用于视觉召回，不确认尺寸或重量"
+    },
+    {
+      "productId": "photo-20261201-f894927816181c24",
+      "viewId": "search-example-mg2915-scene4",
+      "image": "assets/search-examples/mg2915-scene4.webp",
+      "thumbnail": "assets/search-examples/mg2915-scene4-thumb.webp",
+      "searchId": "c1000bb3b741ee6d90eff9c2283014d27fbbd65426e6d6225744261de46371e2",
+      "sourceSha256": "16a52f1dbf38284b4fb0ed8677995ffe3db8c27b55c75524cdbc06b8bae87484",
+      "targetSearchId": "5f1a91b6741fb5674d6d3aebf0122adaf632e180c076bbc095f04ef921aab5cb",
+      "label": "用户确认参考 · 人物端碗2",
+      "sourceFile": "用户确认参考/螺纹大面碗/人物端碗2",
+      "confirmedBy": "user",
+      "confirmedAt": "2026-12-02",
+      "referenceOnly": true,
+      "basis": "用户指定这组商品图片常用_MG_2915空白底图；用于视觉召回，不确认尺寸或重量"
+    }
+  ]
+}

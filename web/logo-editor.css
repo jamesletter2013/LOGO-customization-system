@@ -1,0 +1,84 @@
+/* The editing frame stays independent of the shared studio dialog theme. */
+#logoEditorDialog{width:min(1200px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 64px);padding:0;overflow:hidden;border:1px solid #dedee3;border-radius:16px;background:#fff;color:var(--studio-ink,#243448);box-sizing:border-box}
+#logoEditorDialog[open]{display:flex;flex-direction:column}
+#logoEditorDialog::backdrop{background:#1d1d1f80;backdrop-filter:blur(4px)}
+#logoEditorDialog .dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;margin:0;padding:16px 20px;border-bottom:1px solid var(--studio-border,#e6e6ea)}
+#logoEditorDialog .dialog-head h2{margin:0 0 4px;font-size:19px;font-weight:600;line-height:1.35}
+#logoEditorDialog .dialog-head p{margin:0;font-size:13px;line-height:1.5;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-head-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+#logoEditorDialog .btn{min-height:34px;padding:6px 11px;font-size:13px;line-height:1.5;white-space:nowrap}
+#logoEditorDialog .cutout-body{flex:1 1 auto;min-height:0;padding:16px 20px;overflow:auto;overscroll-behavior:contain}
+#logoEditorDialog .cutout-tool-row{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+#logoEditorDialog .cutout-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0}
+#logoEditorDialog .cutout-toolbar [aria-pressed=true],#logoEditorDialog #cutoutPanTool[aria-pressed=true]{border-color:var(--studio-accent,#b94b15);background:#fff1e6;color:#8e370e}
+#logoEditorDialog summary{cursor:pointer;user-select:none;font-size:13px;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog summary:focus-visible{outline:2px solid var(--studio-accent,#b94b15);outline-offset:3px;border-radius:4px}
+#logoEditorDialog .cutout-more-tools{position:relative;flex-shrink:0;margin-left:auto}
+#logoEditorDialog .cutout-more-tools>summary{list-style:none;display:flex;align-items:center;gap:8px;min-height:34px;padding:6px 11px;box-sizing:border-box;border:1px solid var(--studio-control-border,#ceced3);border-radius:8px;background:#fff;color:var(--studio-ink,#243448)}
+#logoEditorDialog .cutout-more-tools>summary::-webkit-details-marker{display:none}
+#logoEditorDialog .cutout-more-tools>summary::after{content:'⌄';font-size:14px}
+#logoEditorDialog .cutout-more-tools[open]>summary{background:#f6f5f3;border-color:var(--studio-accent,#b94b15)}
+#logoEditorDialog .cutout-more-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:10;width:min(460px,calc(100vw - 84px));max-height:min(440px,60dvh);overflow:auto;padding:14px;box-sizing:border-box;border:1px solid var(--studio-control-border,#ceced3);border-radius:12px;background:#fff;box-shadow:0 10px 36px #25252d24}
+#logoEditorDialog .cutout-more-panel .cutout-toolbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#logoEditorDialog .cutout-more-panel .btn{white-space:normal}
+#logoEditorDialog .cutout-rebuild-row:not([hidden]){display:flex;align-items:flex-start;flex-direction:column;gap:7px;margin-top:12px;padding-top:12px;border-top:1px solid var(--studio-border,#e6e6ea);font-size:12px;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-view-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 12px;font-size:12px;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-view-controls>label,#logoEditorDialog .cutout-advanced-view>label{display:flex;align-items:center;gap:7px}
+#logoEditorDialog .cutout-palette:not([hidden]){margin:0 0 12px;padding:10px 12px;border:1px solid var(--studio-border,#e6e6ea);border-radius:8px;background:#f7f8fa;font-size:14px}
+#logoEditorDialog .cutout-palette-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#logoEditorDialog .cutout-palette-list{display:flex;flex-wrap:wrap;gap:6px;max-height:120px;overflow:auto}
+#logoEditorDialog .cutout-palette-color{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:5px 8px;border:1px solid var(--studio-control-border,#ceced3);border-radius:7px;background:#fff;color:var(--studio-ink,#243448);font:inherit;cursor:pointer}
+#logoEditorDialog .cutout-palette-color:hover{border-color:var(--studio-accent,#b94b15)}
+#logoEditorDialog .cutout-palette-color:focus-visible{outline:2px solid var(--studio-accent,#b94b15);outline-offset:2px}
+#logoEditorDialog .cutout-palette-color:disabled{opacity:.55;cursor:default}
+#logoEditorDialog .cutout-palette-swatch{width:16px;height:16px;border:1px solid #0003;border-radius:4px;flex:none}
+#logoEditorDialog .cutout-palette p{margin:8px 0 0;line-height:1.5;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog select,#logoEditorDialog .cutout-coordinates input{font:inherit;min-width:0;min-height:32px;padding:5px 8px;border:1px solid var(--studio-control-border,#ceced3);border-radius:7px;background:#fff;color:var(--studio-ink,#243448);box-sizing:border-box}
+#logoEditorDialog #cutoutZoom{max-width:235px}
+#logoEditorDialog .cutout-check-label{display:flex;align-items:center;gap:6px;font-size:12px}
+#logoEditorDialog .cutout-check-label input{width:15px;height:15px;margin:0;accent-color:var(--studio-accent,#b94b15)}
+#logoEditorDialog .cutout-view-tip{margin-left:auto;font-size:12px;color:var(--studio-muted,#85858b)}
+#logoEditorDialog .cutout-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#logoEditorDialog .cutout-images section{min-width:0}
+#logoEditorDialog .cutout-images h3{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;margin:0 0 8px;font-size:14px;font-weight:600;line-height:1.5}
+#logoEditorDialog .cutout-images h3 span{font-size:12px;font-weight:400;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-scroll{height:clamp(230px,41dvh,400px);max-height:none;overflow:auto;border:1px solid var(--studio-control-border,#ceced3);border-radius:9px;background-color:#f6f6f8;background-image:repeating-conic-gradient(#e7e5e3 0 25%,#fff 0 50%);background-size:16px 16px;overscroll-behavior:contain}
+#logoEditorDialog .cutout-scroll canvas,#logoEditorDialog .cutout-scroll #cutoutSource{display:block;width:100%;max-width:none;max-height:none;height:auto;margin-inline:auto;border:0;border-radius:0;object-fit:initial;image-rendering:pixelated;touch-action:none}
+#logoEditorDialog .cutout-scroll .cutout-refined-preview{image-rendering:auto}
+#logoEditorDialog .cutout-brush-controls:not([hidden]),#logoEditorDialog .cutout-local-controls:not([hidden]),#logoEditorDialog .cutout-polygon-controls:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--studio-border,#e6e6ea);border-radius:8px;background:#faf9f7;font-size:12px}
+#logoEditorDialog .cutout-brush-controls label,#logoEditorDialog .cutout-local-controls label{display:flex;align-items:center;gap:8px}
+#logoEditorDialog .cutout-brush-controls input[type=range]{width:130px}
+#logoEditorDialog input[type=color]{width:40px;height:28px;padding:2px;border:1px solid var(--studio-control-border,#ceced3);border-radius:6px;background:#fff}
+#logoEditorDialog input[type=range]{min-width:0;width:100%;margin:0;accent-color:var(--studio-accent,#b94b15)}
+#logoEditorDialog .cutout-local-controls span{font-size:12px;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-polygon-controls p{flex:1;min-width:180px;margin:0;font-size:12px}
+#logoEditorDialog .cutout-tool-hint{margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#eef8fa;color:#275461;font-size:12px}
+#logoEditorDialog .cutout-tool-hint:not([hidden]){display:flex;align-items:center;gap:10px}
+#logoEditorDialog #cutoutToolHintText{flex:1;min-width:0}
+#logoEditorDialog .cutout-hint-dismiss{flex:none;display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;font-size:18px;line-height:1;cursor:pointer}
+#logoEditorDialog .cutout-hint-dismiss:hover{background:#27546112}
+#logoEditorDialog .cutout-hint-dismiss:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+#logoEditorDialog .cutout-advanced{margin-top:12px;border:1px solid var(--studio-border,#e6e6ea);border-radius:9px}
+#logoEditorDialog .cutout-advanced>summary{padding:10px 12px;color:var(--studio-ink,#243448)}
+#logoEditorDialog .cutout-advanced>summary span{margin-left:8px;color:var(--studio-muted,#85858b);font-size:12px}
+#logoEditorDialog .cutout-advanced-body{padding:0 12px 12px}
+#logoEditorDialog .cutout-controls{display:grid;grid-template-columns:minmax(150px,1.7fr) repeat(3,minmax(90px,1fr)) 64px;gap:12px;margin:4px 0 14px}
+#logoEditorDialog .cutout-controls label,#logoEditorDialog .cutout-coordinates label,#logoEditorDialog .cutout-hue-controls label{display:grid;gap:5px;font-size:12px;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-controls output{font-size:12px}
+#logoEditorDialog .cutout-advanced-view{display:flex;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-bottom:12px;font-size:12px}
+#logoEditorDialog .cutout-hue-controls:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:0 0 12px;padding:12px;border:1px solid var(--studio-border,#e6e6ea);border-radius:8px;background:#f7f8fa}
+#logoEditorDialog .cutout-hue-controls p{grid-column:1/-1;margin:0;font-size:12px;line-height:1.6}
+#logoEditorDialog .cutout-coordinates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}
+#logoEditorDialog .cutout-coordinates input{width:100%}
+#logoEditorDialog .cutout-refinement{margin-top:12px}
+#logoEditorDialog .cutout-advanced-body p{margin:8px 0 0;font-size:12px;line-height:1.6;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-quality{margin:10px 0 0;padding:8px 10px;border:1px solid #e5c29b;border-radius:8px;background:#fff7ed;color:#7d4217;font-size:12px;line-height:1.6}
+#logoEditorDialog .cutout-footer{display:flex;align-items:center;flex-wrap:nowrap;gap:12px;flex-shrink:0;margin:0;padding:12px 20px;border-top:1px solid var(--studio-border,#e6e6ea);background:#fff}
+#logoEditorDialog .cutout-footer #cutoutStatus{flex:1;min-width:0;margin:0;font-size:12px;line-height:1.5;color:var(--studio-secondary,#62626a)}
+#logoEditorDialog .cutout-footer .btn{flex:none}
+#logoEditorDialog [hidden]{display:none!important}
+#logoEditorDialog.cutout-expanded{width:calc(100vw - 24px);max-height:calc(100dvh - 24px)}
+#logoEditorDialog.cutout-expanded .cutout-scroll{height:clamp(300px,62dvh,900px)}
+.logo-edit-button{width:100%;margin:12px 0 0}.free-position-control{margin-top:14px;font-size:14px}#stageCanvas:focus-visible{outline:3px solid #7b83e7;outline-offset:-3px}
+@media(max-width:900px){#logoEditorDialog .cutout-view-tip{width:100%;margin-left:0}#logoEditorDialog .cutout-controls{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){#logoEditorDialog{width:calc(100vw - 20px);max-height:calc(100dvh - 20px)}#logoEditorDialog .dialog-head{padding:12px;gap:8px;flex-wrap:wrap}#logoEditorDialog .dialog-head h2{font-size:17px}#logoEditorDialog .dialog-head p{display:none}#logoEditorDialog .cutout-head-actions{margin-left:auto}#logoEditorDialog .cutout-body{padding:12px}#logoEditorDialog .cutout-tool-row{gap:6px}#logoEditorDialog .cutout-toolbar{gap:5px}#logoEditorDialog .btn{padding:5px 8px;font-size:12px}#logoEditorDialog .cutout-more-tools>summary{padding:6px 8px;font-size:12px}#logoEditorDialog .cutout-images{grid-template-columns:minmax(0,1fr);gap:12px}#logoEditorDialog .cutout-scroll{height:clamp(190px,30dvh,300px)}#logoEditorDialog.cutout-expanded .cutout-scroll{height:48dvh}#logoEditorDialog .cutout-advanced>summary span{display:none}#logoEditorDialog .cutout-hue-controls:not([hidden]){grid-template-columns:minmax(0,1fr)}#logoEditorDialog .cutout-coordinates{grid-template-columns:repeat(2,minmax(0,1fr))}#logoEditorDialog .cutout-footer{gap:8px;padding:10px 12px;flex-wrap:wrap}#logoEditorDialog .cutout-footer #cutoutStatus{flex-basis:100%}#logoEditorDialog .cutout-footer #cutoutApply{margin-left:auto}}

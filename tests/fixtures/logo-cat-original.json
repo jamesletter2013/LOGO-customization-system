@@ -1,0 +1,135 @@
+{
+  "description": "User-reported original orange cat logo; RGB must remain source-exact in color appearance. Cartoon mode removes intended face and tongue fills.",
+  "width": 1320,
+  "height": 440,
+  "sourceSha256": "b104f233a074b236e40dd43ef98d0d440daa58b03d97e38f369301eab84a228a",
+  "rgbaSha256": "272a1986f778accc8978deb0884569c8939b581a87fd454757670cba6d1b45da",
+  "keypoints": [
+    {
+      "name": "face-orange",
+      "point": [
+        530,
+        145
+      ],
+      "rgba": [
+        254,
+        154,
+        105,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "cheek-orange",
+      "point": [
+        460,
+        230
+      ],
+      "rgba": [
+        252,
+        152,
+        103,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "tongue-red",
+      "point": [
+        530,
+        238
+      ],
+      "rgba": [
+        255,
+        26,
+        3,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "ear-red",
+      "point": [
+        454,
+        100
+      ],
+      "rgba": [
+        255,
+        25,
+        2,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "letter-orange",
+      "point": [
+        230,
+        180
+      ],
+      "rgba": [
+        252,
+        151,
+        99,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "right-letter-orange",
+      "point": [
+        1000,
+        250
+      ],
+      "rgba": [
+        254,
+        153,
+        97,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "subtitle-red",
+      "point": [
+        319,
+        358
+      ],
+      "rgba": [
+        245,
+        70,
+        25,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "nose-black",
+      "point": [
+        531,
+        171
+      ],
+      "rgba": [
+        14,
+        0,
+        6,
+        255
+      ],
+      "foreground": true
+    },
+    {
+      "name": "background-white",
+      "point": [
+        30,
+        30
+      ],
+      "rgba": [
+        255,
+        255,
+        255,
+        255
+      ],
+      "foreground": false
+    }
+  ]
+}

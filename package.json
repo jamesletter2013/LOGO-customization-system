@@ -1,0 +1,16 @@
+{
+  "name": "logo-custom-workbench",
+  "version": "2.9.13",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:worker-runtime": "node scripts/verify-ai-worker-runtime.mjs",
+    "db:generate": "drizzle-kit generate",
+    "build": "node scripts/build-r2-worker.mjs"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.8",
+    "drizzle-orm": "0.45.1"
+  }
+}

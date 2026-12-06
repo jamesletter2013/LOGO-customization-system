@@ -1,0 +1,199 @@
+/* Every task keeps its own frame. More content scrolls inside that frame;
+   only an explicit expand action or a viewport resize may change its size. */
+dialog {
+  box-sizing: border-box;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+dialog:not(.food-motif-dialog) {
+  height: min(var(--dialog-height, 720px), calc(100dvh - 36px));
+  min-height: 0;
+}
+
+dialog:not(.food-motif-dialog):not(#logoEditorDialog) {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.text-logo-dialog { --dialog-height: 740px; }
+.photo-logo-dialog { --dialog-height: 820px; }
+.template-dialog { --dialog-height: 780px; }
+.product-name-dialog { --dialog-height: 430px; }
+.confirmation-dialog { --dialog-height: 620px; }
+.ai-logo-compare-dialog { --dialog-height: 760px; }
+.order-screenshot-dialog { --dialog-height: 760px; }
+.shortcut-help-dialog { --dialog-height: 760px; }
+
+/* Fixed tracks keep both image views in place while tools reveal controls. */
+#logoEditorDialog {
+  height: calc(100dvh - 64px);
+}
+#logoEditorDialog .cutout-body {
+  display: grid;
+  grid-template-rows: auto 114px minmax(0, 1fr) 42px 42px;
+  gap: 10px;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+#logoEditorDialog .cutout-tool-row,
+#logoEditorDialog .cutout-context-controls,
+#logoEditorDialog .cutout-quality,
+#logoEditorDialog .cutout-advanced { margin: 0; min-height: 0; }
+#logoEditorDialog .cutout-context-controls {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+#logoEditorDialog .cutout-context-controls .cutout-view-controls { margin-bottom: 6px; }
+#logoEditorDialog .cutout-context-controls .cutout-local-controls,
+#logoEditorDialog .cutout-context-controls .cutout-brush-controls,
+#logoEditorDialog .cutout-context-controls .cutout-polygon-controls {
+  margin-bottom: 6px;
+  padding: 5px 8px;
+}
+#logoEditorDialog #cutoutKeepWhiteHint { margin: 0; font-size: 12px; line-height: 1.5; }
+#logoEditorDialog .cutout-images {
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+#logoEditorDialog .cutout-images > section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+#logoEditorDialog .cutout-images h3 { flex: 0 0 auto; }
+#logoEditorDialog .cutout-images .cutout-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+#logoEditorDialog .cutout-quality {
+  box-sizing: border-box;
+  overflow: auto;
+}
+#logoEditorDialog .cutout-quality[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+#logoEditorDialog .cutout-advanced { position: relative; box-sizing: border-box; }
+#logoEditorDialog .cutout-advanced-body {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 9;
+  box-sizing: border-box;
+  max-height: min(440px, calc(100dvh - 240px));
+  padding: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--studio-control-border, #ceced3);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 10px 36px #25252d24;
+}
+#logoEditorDialog .cutout-footer {
+  box-sizing: border-box;
+  height: 74px;
+}
+#logoEditorDialog .cutout-footer #cutoutStatus {
+  max-height: 100%;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+#logoEditorDialog.cutout-expanded { height: calc(100dvh - 24px); }
+
+/* Keep the search popover anchored. position() sets its actual available
+   height independently of the current image, queue and number of results. */
+.product-finder-dialog {
+  --dialog-height: 620px;
+  margin: 0;
+  scrollbar-gutter: stable;
+}
+.finder-image-wrap { height: 182px; }
+.finder-image-wrap.finder-zoomed { height: min(420px, 48dvh); }
+
+/* Regenerating text may change its aspect ratio or produce a loading/error
+   message. Its preview and explanation keep the same allocated space. */
+.text-logo-preview-wrap {
+  box-sizing: border-box;
+  height: 420px;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) 72px;
+  align-content: stretch;
+}
+#textLogoPreview {
+  min-height: 0;
+  height: 100%;
+  max-height: none;
+}
+.text-logo-preview-wrap > p {
+  margin: 0;
+  overflow: auto;
+}
+
+/* Headings remain reachable while long forms, help or screenshots scroll. */
+dialog:not(.food-motif-dialog):not(#logoEditorDialog):not(.product-finder-dialog) > .dialog-head,
+.shortcut-help-dialog > .shortcut-help-head,
+.product-name-dialog > form > .dialog-head {
+  position: sticky;
+  top: -1px;
+  z-index: 2;
+  background: #fff;
+}
+
+#logoEditorDialog .cutout-more-panel {
+  height: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.selection-control-body {
+  box-sizing: border-box;
+  height: min(300px, 65dvh);
+  max-height: 65dvh;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* Path controls reveal different fields for text, images and ellipses.
+   Reserve a compact frame instead of moving its bottom edge each time. */
+.arc-controls {
+  box-sizing: border-box;
+  height: min(100px, 35dvh);
+  align-content: start;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+.arc-controls .arc-guide-help > p {
+  position: static;
+  width: min(360px, 65vw);
+  margin: 8px 0 0;
+}
+
+@media (max-width: 1000px) {
+  .arc-controls { height: min(140px, 35dvh); }
+}
+
+@media (max-width: 760px) {
+  dialog:not(.food-motif-dialog) {
+    height: min(var(--dialog-height, 720px), calc(100dvh - 24px));
+    max-height: calc(100dvh - 24px);
+  }
+  #logoEditorDialog {
+    height: calc(100dvh - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  #logoEditorDialog.cutout-expanded { height: calc(100dvh - 20px); }
+  #logoEditorDialog .cutout-body { grid-template-rows: auto 150px minmax(0, 1fr) 42px 42px; gap: 8px; }
+  #logoEditorDialog .cutout-images { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  #logoEditorDialog .cutout-footer { height: 110px; }
+  #logoEditorDialog .cutout-footer #cutoutStatus { max-height: 38px; }
+  .text-logo-preview-wrap { height: 360px; }
+  .selection-control-body { height: min(390px, 65dvh); }
+  .arc-controls { height: min(180px, 35dvh); }
+}
