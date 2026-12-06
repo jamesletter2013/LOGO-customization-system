@@ -1,0 +1,32 @@
+{
+  "id": "stxingkai-regular",
+  "family": "华文行楷",
+  "familyName": "华文行楷",
+  "weight": 400,
+  "style": "normal",
+  "label": "华文行楷",
+  "fullName": "STXingkai",
+  "faceName": "Regular",
+  "postScriptName": "STXingkai",
+  "sourceFile": "华文行楷-STXingkai.ttf",
+  "sourceFiles": [
+    "华文行楷-STXingkai.ttf",
+    "STXINGKA.TTF"
+  ],
+  "sha256": "a442a9141dbd999ce3421dfb582ee4749df09579fd31608a3c6c4b0a362a9132",
+  "url": "assets/fonts/inline/stxingkai-regular.woff",
+  "format": "woff",
+  "bytes": 2842336,
+  "unicodeCount": 7819,
+  "glyphCount": 8159,
+  "sourceUrl": "https://github.com/laocc/fonts/blob/master/fonts/STXINGKA.TTF",
+  "sourceSha256": "7f901dfb0526d542740264fb5ba8dfe483293ad060270d273593e2f04a69d080",
+  "fontVersion": "Version 1.02",
+  "licenseStatus": "third-party-public-download-unverified",
+  "licenseUrl": "https://learn.microsoft.com/zh-cn/typography/font-list/stxingkai",
+  "embedding": {
+    "fsType": 8,
+    "status": "metadata-only-not-authorization"
+  },
+  "copyright": "Copyright (c) 1991-1998, Changzhou SinoType Technology Co., Ltd. All rights reserved."
+}
