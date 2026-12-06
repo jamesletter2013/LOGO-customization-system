@@ -2,6 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildCustomerRecord,buildColorLogoRecord,buildCustomerRecordInfo,exportCustomerWorkbook,formatCustomerConfirmationTime,CUSTOMER_RECORD_COLUMNS} from '../web/customer-records-core.js';
 
+test('colour history keeps products of one unchanged customer order independent',()=>{
+  const options={at:'2026-12-06T03:04:05Z',filename:'店名.png',fileCount:1},base={id:'order-1',revision:8,confirmed:null};
+  const first=buildColorLogoRecord({...base,activeCustomerProductId:'spoon'},undefined,options);
+  const second=buildColorLogoRecord({...base,activeCustomerProductId:'bowl'},undefined,options);
+  assert.notEqual(first.id,second.id);assert.equal(first.customerProductId,'spoon');assert.equal(second.customerProductId,'bowl');
+  assert.equal(buildColorLogoRecord(base,undefined,options).id,'color-logo:order-1:8');
+  assert.throws(()=>buildColorLogoRecord({...base,activeCustomerProductId:'../invalid'},undefined,options),/产品编号无效/);
+});
+
 function project(overrides={}) {
   return {id:'project-001',revision:8,confirmed:{revision:8,at:'2026-12-01T02:03:04.000Z'},customerName:'测试客户',orderNo:'0005127630122073211840',productId:'white-bowl',note:'绿色LOGO\n白盘不发货',orderDetails:'收货人：张**\n电话：1*********6-1234\n地址：测试省测试市 ***\n商品编号：TEST-001\nSKU：白色9英寸\n数量：21件',objects:[{id:'logo-1',logoSource:'image',logoName:'门店LOGO.png',logoData:'data:image/png;base64,secret',placement:{widthMm:30}},{id:'logo-2',logoSource:'text',textLogo:{content:'示例餐厅\n欢迎光临'},logoData:'data:image/png;base64,othersecret'}],...overrides};
 }

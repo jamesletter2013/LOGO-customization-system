@@ -431,7 +431,7 @@ test('native clipboard copying can be retried after a failure without filling an
 });
 
 test('the handoff UI exposes one clipboard action and visible status without automatic app filling or a second-copy workflow',async()=>{
-  const html=await readFile(new URL('../web/index.html',import.meta.url),'utf8');
+  const html=await readFile(new URL('../web/workbench.html',import.meta.url),'utf8');
   assert.match(html,/<button\b[^>]*id="copyHandoff"[^>]*>一键复制<\/button>/);
   const status=html.match(/<p\b[^>]*id="handoffState"[^>]*>/)?.[0];assert.ok(status);assert.match(status,/handoff-state/);assert.doesNotMatch(status,/sr-only/);
   assert.doesNotMatch(html,/id="(?:copyHandoffOrderText|handoffOrderFollowup)"|补复制订单信息/);

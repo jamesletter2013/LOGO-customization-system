@@ -18,12 +18,63 @@ dialog:not(.food-motif-dialog):not(#logoEditorDialog) {
 
 .text-logo-dialog { --dialog-height: 740px; }
 .photo-logo-dialog { --dialog-height: 820px; }
-.template-dialog { --dialog-height: 780px; }
+.template-dialog, #temporaryProductDialog { --dialog-height: 780px; }
 .product-name-dialog { --dialog-height: 430px; }
 .confirmation-dialog { --dialog-height: 620px; }
 .ai-logo-compare-dialog { --dialog-height: 760px; }
 .order-screenshot-dialog { --dialog-height: 760px; }
 .shortcut-help-dialog { --dialog-height: 760px; }
+
+/* The temporary-product editor reuses the cutout class names, while the
+   main cutout styles are scoped to its own dialog. Keep this editor's forms
+   and intrinsic-size canvases within its fixed frame as well. */
+#temporaryProductDialog .cutout-view-controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+#temporaryProductDialog .cutout-view-controls label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+#temporaryProductDialog input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+#temporaryProductDialog .cutout-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0;
+}
+#temporaryProductDialog .cutout-images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+#temporaryProductDialog .cutout-images > section { min-width: 0; }
+#temporaryProductDialog .cutout-scroll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: clamp(180px, 32dvh, 320px);
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #dedee3;
+  border-radius: 10px;
+  background: #f5f5f7;
+}
+#temporaryProductDialog .cutout-scroll canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+}
 
 /* Fixed tracks keep both image views in place while tools reveal controls. */
 #logoEditorDialog {
@@ -35,6 +86,7 @@ dialog:not(.food-motif-dialog):not(#logoEditorDialog) {
   gap: 10px;
   overflow: hidden;
   scrollbar-gutter: auto;
+  overflow-anchor: none;
 }
 #logoEditorDialog .cutout-tool-row,
 #logoEditorDialog .cutout-context-controls,
@@ -79,23 +131,66 @@ dialog:not(.food-motif-dialog):not(#logoEditorDialog) {
   display: block !important;
   visibility: hidden;
 }
+/* Parameters are an independent nonmodal window. The editor's tracks, size
+   and scroll position stay identical whether this window is open or closed. */
 #logoEditorDialog .cutout-advanced { position: relative; box-sizing: border-box; }
-#logoEditorDialog .cutout-advanced-body {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: calc(100% + 8px);
-  z-index: 9;
+#logoEditorDialog .cutout-advanced > summary { box-sizing: border-box; height: 42px; }
+#logoEditorDialog .cutout-advanced[open] > summary { background: #faf9f7; color: var(--studio-accent, #b94b15); }
+#logoEditorDialog .cutout-advanced-window {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 24px));
+  height: min(560px, calc(100dvh - 24px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
   box-sizing: border-box;
-  max-height: min(440px, calc(100dvh - 240px));
-  padding: 12px;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   border: 1px solid var(--studio-control-border, #ceced3);
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
-  box-shadow: 0 10px 36px #25252d24;
+  color: var(--studio-ink, #243448);
+  box-shadow: 0 12px 48px #25252d38;
+  z-index: 100;
 }
+#logoEditorDialog .cutout-advanced-window::backdrop { background: transparent; pointer-events: none; }
+#logoEditorDialog .cutout-advanced-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--studio-border, #e6e6ea);
+  background: #faf9f7;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+#logoEditorDialog .cutout-advanced-head h3 { margin: 0 0 3px; font-size: 15px; }
+#logoEditorDialog .cutout-advanced-head span { font-size: 11px; color: var(--studio-secondary, #62626a); }
+#logoEditorDialog .cutout-advanced-head button { cursor: pointer; }
+#logoEditorDialog .cutout-advanced-body {
+  flex: 1 1 0;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 12px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  overflow-anchor: none;
+}
+#logoEditorDialog .cutout-advanced-body label,
+#logoEditorDialog .cutout-advanced-body select { min-width: 0; max-width: 100%; }
+#logoEditorDialog .cutout-advanced-body .cutout-controls,
+#logoEditorDialog .cutout-advanced-body .cutout-hue-controls:not([hidden]),
+#logoEditorDialog .cutout-advanced-body .cutout-advanced-view { display: grid; grid-template-columns: minmax(0, 1fr); }
+#logoEditorDialog .cutout-advanced-body .cutout-advanced-view > label:not(.cutout-check-label) { display: grid; gap: 6px; }
+#logoEditorDialog .cutout-advanced-body .cutout-coordinates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #logoEditorDialog .cutout-footer {
   box-sizing: border-box;
   height: 74px;
@@ -107,10 +202,10 @@ dialog:not(.food-motif-dialog):not(#logoEditorDialog) {
 }
 #logoEditorDialog.cutout-expanded { height: calc(100dvh - 24px); }
 
-/* Keep the search popover anchored. position() sets its actual available
-   height independently of the current image, queue and number of results. */
+/* The finder opens compact and expands once a search starts. position()
+   clamps each stage to its anchor; result counts do not change that frame. */
 .product-finder-dialog {
-  --dialog-height: 620px;
+  --dialog-height: 340px;
   margin: 0;
   scrollbar-gutter: stable;
 }
@@ -194,6 +289,8 @@ dialog:not(.food-motif-dialog):not(#logoEditorDialog):not(.product-finder-dialog
   #logoEditorDialog .cutout-footer { height: 110px; }
   #logoEditorDialog .cutout-footer #cutoutStatus { max-height: 38px; }
   .text-logo-preview-wrap { height: 360px; }
+  #temporaryProductDialog .cutout-view-controls,
+  #temporaryProductDialog .cutout-images { grid-template-columns: minmax(0, 1fr); }
   .selection-control-body { height: min(390px, 65dvh); }
   .arc-controls { height: min(180px, 35dvh); }
 }

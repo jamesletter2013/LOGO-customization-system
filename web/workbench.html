@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#252527">
+  <meta name="description" content="选择产品、整理客户 LOGO、制作效果图，并记录确认版本及导出生产轮廓。">
+  <title>定制出图工作台</title>
+  <link rel="stylesheet" href="./styles.css?v=fbe7a5343299">
+  <link rel="stylesheet" href="./app-extras.css?v=37da1eade128">
+  <link rel="stylesheet" href="./logo-editor.css?v=9fbf8e3d4361">
+  <link rel="stylesheet" href="./studio-theme.css?v=56b3e45d0756">
+  <link rel="stylesheet" href="./text-editor.css?v=48797790dd5e">
+  <link rel="stylesheet" href="./artwork-editor.css?v=846f7f28b8c8">
+  <link rel="stylesheet" href="./selection-editor.css?v=c7a737e4a271">
+  <link rel="stylesheet" href="./arc-editor.css?v=45c54a7cf35f">
+  <link rel="stylesheet" href="./preview-controls.css?v=077d4c110042">
+  <link rel="stylesheet" href="./order-handoff.css?v=674e76d5c164">
+  <link rel="stylesheet" href="./workspace-layout.css?v=ccc27f92b4a7">
+  <link rel="stylesheet" href="./product-finder.css?v=2d68d4317dae">
+  <link rel="stylesheet" href="./food-motif-picker.css?v=554f65c0d310">
+  <link rel="stylesheet" href="./customer-records.css?v=07905907ea2e">
+  <link rel="stylesheet" href="./shortcut-help.css?v=53ca41a03cec">
+<link rel="stylesheet" href="./photo-logo-editor.css?v=fd68986d73bd">
+  <link rel="stylesheet" href="./dialog-layout.css?v=8491893a9adc">
+  <link rel="stylesheet" href="./product-trash-ui.css?v=dc8df36b06b5">
+</head>
+<body>
+  <svg class="icon-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-workspace" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-template" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11"/></symbol>
+    <symbol id="i-draft" viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5M10 16h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m4 17 5-5 4 4 3-3 5 5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8 5 9.5 3h5L16 5h4a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"/><circle cx="12" cy="12.5" r="4"/></symbol>
+    <symbol id="i-customers" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 9v12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 8a8 8 0 1 1-1 7M5 3v5h5"/></symbol>
+  </svg>
+
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="主导航">
+      <a class="brand" href="#" aria-label="定制出图工作台首页">
+        <span class="brand-mark" aria-hidden="true"><span></span></span>
+        <span class="brand-wordmark">定制出图<span>WORKBENCH</span></span>
+      </a>
+      <div class="sidebar-label">工作空间</div>
+      <nav class="main-nav">
+        <button class="nav-item active" data-view="workspace" type="button" aria-current="page" aria-label="工作台" title="工作台"><svg class="icon"><use href="#i-workspace"/></svg><span>工作台</span></button>
+        <button class="nav-item" data-view="templates" type="button" aria-label="产品模板" title="产品模板"><svg class="icon"><use href="#i-template"/></svg><span>产品模板</span></button>
+        <button class="nav-item" data-view="drafts" type="button" aria-label="本地草稿" title="本地草稿"><svg class="icon"><use href="#i-draft"/></svg><span>本地草稿</span></button>
+        <button class="nav-item" data-view="customers" type="button" aria-label="客户数据" title="客户数据"><svg class="icon"><use href="#i-customers"/></svg><span>客户数据</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="local-indicator"><span></span>当前浏览器工作区</span>
+        <p>整理一次原稿，<br>复用到不同产品。</p>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar workflow-topbar" aria-label="定制流程">
+        <div class="workflow-steps">
+          <h1>定制流程</h1>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>客户选产品</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>提供LOGO</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>找到同款图片</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>LOGO复制</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>调效果</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>发送客户确认</span>
+            <span class="workflow-step"><span class="workflow-arrow" aria-hidden="true">→</span>一键复制库房</span>
+            <button id="openShortcutHelp" class="shortcut-help-trigger" type="button" aria-haspopup="dialog" aria-controls="shortcutHelpDialog">快捷键</button>
+        </div>
+        <span class="workflow-version" aria-label="工作台版本 2.9.20">V2.9.20</span>
+      </header>
+
+      <section id="workspaceView" class="view workspace-view" aria-label="出图工作台">
+        <div class="editor-grid">
+          <aside class="catalog-column">
+            <section class="panel product-panel" aria-labelledby="product-heading">
+              <div class="panel-heading"><div><span class="section-kicker">本单</span><h2 id="product-heading">本单产品</h2></div></div>
+              <button id="openTemporaryProduct" class="btn btn-secondary full-width temporary-product-entry" type="button" title="点击上传，或将鼠标移到这里按 Ctrl+V / ⌘V 粘贴商品图，也可直接拖入文件">＋ 临时产品 / 上传商品图</button>
+              <input id="temporaryProductInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+              <p class="field-hint">点击上传 / 移到此处粘贴 / 拖入商品图，直接放入画布</p>
+              <button id="calibrateTemporaryProduct" class="text-button temporary-product-calibrate" type="button" hidden>标定当前临时产品</button>
+              <div class="product-search-row"><label class="search-input" for="productSearch"><svg class="icon"><use href="#i-search"/></svg><input id="productSearch" type="search" placeholder="商品货号 / 款式" autocomplete="off" aria-label="搜索商品货号或款式"></label><button id="findProduct" class="product-find-trigger" type="button" aria-label="识图找产品" aria-haspopup="dialog" aria-controls="productFinderDialog" aria-expanded="false" aria-describedby="productFindHint"><svg class="icon" aria-hidden="true"><use href="#i-camera"/></svg><span>搜同款</span></button><span id="productFindHint" class="product-find-tooltip" role="tooltip">Ctrl+V / ⌘V 粘贴图片快速找款</span></div>
+              <label class="sr-only" for="productCategory">本单产品数量</label><select id="productCategory" class="category-select" disabled><option value="">本单产品 · 0 款</option></select>
+              <div id="productEmpty" class="empty-state compact-empty" hidden><svg class="icon"><use href="#i-image"/></svg><p>尚未添加客户产品</p><small>点击货号框、搜同款或上传商品图添加。</small></div>
+              <div id="productGrid" class="product-grid" aria-label="产品列表"></div>
+            </section>
+
+            <section class="panel logo-panel" aria-labelledby="logo-heading">
+              <div class="workspace-panel-body logo-tools-body">
+              <div class="panel-heading"><div><span class="section-kicker">素材</span><h2 id="logo-heading">文字与 LOGO</h2></div><button id="clearLogo" class="text-button subtle" type="button" disabled title="删除选中的文字或图案，可同时删除多个（Delete / Backspace）">删除选中</button></div>
+              <div class="logo-source-switch" role="group" aria-label="添加文字或图案"><button id="addImageLogo" class="logo-source-button" type="button">加图案</button><button id="addTextLogo" class="logo-source-button" type="button">加文字</button></div>
+              <button id="addFoodMotif" class="btn btn-secondary full-width food-motif-entry" type="button">餐饮小图案 · 1000款</button>
+              <div class="logo-appearance-controls" role="group" aria-label="标识效果与颜色">
+                <label class="field logo-appearance-field" for="logoAppearance"><span class="field-label">标识效果</span><select id="logoAppearance"><option value="mono">单色标</option><option value="color">彩标（保留原色）</option></select></label>
+                <label class="field logo-color-field" for="logoColor"><span class="field-label">效果颜色</span><input id="logoColor" type="color" value="#77787c"></label>
+              </div>
+              <p id="logoAppearanceHint" class="field-hint">单色标可指定效果颜色；彩标保留图片原色。</p>
+              <label id="logoDropZone" role="button" class="logo-drop-zone" for="logoInput" tabindex="0" aria-label="选中图案预览，点击编辑，拖入或粘贴添加图案">
+                <input id="logoInput" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+                <img id="logoPreview" class="logo-preview" alt="当前选中的文字或图案预览" hidden>
+                <span class="upload-placeholder"><strong>放入客户图案</strong><span>点击、拖拽或粘贴图片</span></span>
+              </label>
+              <div class="ai-logo-tools" role="group" aria-label="一键优化（AI）">
+                <button id="aiLogoClean" class="btn btn-secondary full-width" type="button" disabled>一键优化（AI）</button>
+                <div class="card-actions"><button id="aiLogoCancel" class="btn btn-quiet" type="button" hidden>取消等待</button><button id="aiLogoRestore" class="btn btn-quiet" type="button" hidden>恢复AI前原图</button><button id="aiLogoRetry" class="btn btn-quiet" type="button" hidden>检查AI服务</button><a id="aiLogoSignIn" class="btn btn-secondary" href="/signin-with-chatgpt?return_to=%2F" target="_top" hidden>登录后使用AI整理</a></div>
+                <p id="aiLogoState" class="field-hint" role="status" aria-live="polite">正在检查AI图片服务…</p>
+                <details class="ai-logo-help"><summary>固定整理规则</summary><p class="field-hint"><strong>单色标：</strong>主体内容不变，将LOGO和文字颜色调整黑色，白底。</p><p class="field-hint"><strong>彩色标：</strong>主体不变，只给logo和文字做清晰化处理，保留原有颜色。</p><p class="field-hint">清理毛边与锯齿，让现有轮廓和主体清楚。主体以外明确无关的AI生成标识、水印、署名、小角标和杂点清除；正式英文副标题和商标组成部分保留。不改主体的中英文、图标和排版；模糊或归属不明的细节保持原样，不猜字、不重画。结果先对照核对，再决定采用。</p></details>
+              </div>
+              </div>
+              <div class="workspace-panel-footer logo-tools-footer">
+              <button id="photoLogoEntry" class="btn btn-secondary full-width" type="button" disabled>实拍提标 / 拉正 / 文字重建</button>
+              <button id="clearAllArtwork" class="btn btn-secondary full-width clear-all-artwork" type="button" disabled title="清空当前产品上的全部文字和图案">一键清空</button>
+              </div>
+              <div class="logo-panel-legacy" hidden inert aria-hidden="true">
+              <div class="artwork-starter-row"><button id="addDumpling" class="btn btn-secondary" type="button" title="添加通用饺子起始线稿，可单独移动和缩放">加饺子线稿</button><span class="artwork-starter-note">通用起始图案</span></div>
+              <p id="artworkCount" class="artwork-count" role="status" aria-live="polite">还没有文字或图案</p>
+              <div id="artworkList" class="artwork-list" role="group" aria-label="文字与图案对象列表"></div>
+              <p id="logoPasteHint" class="muted">点当前预览编辑；Ctrl+V / ⌘V 新增图案。</p>
+              <button id="editLogo" class="btn btn-secondary logo-edit-button" type="button" disabled>抠图 / 去底色 / 擦除杂字</button>
+              <p id="traceStatus" class="trace-status" role="status">输入文字或放入LOGO开始</p>
+              <details id="traceSettings" class="trace-settings">
+                <summary>图案整理</summary>
+                <div class="trace-settings-body">
+                  <label class="field range-field" for="traceThreshold"><span class="field-label">黑白阈值</span><input id="traceThreshold" type="range" min="0" max="255" value="196"><span class="field-hint">调整背景与图案的分离效果。</span></label>
+                  <div class="trace-row"><label class="checkbox-label" for="traceInvert"><input id="traceInvert" type="checkbox"><span>反转图案</span></label><label class="compact-number" for="traceSpeckle"><span>杂点过滤</span><input id="traceSpeckle" type="number" min="0" max="100" step="1" value="2"></label></div>
+                </div>
+              </details>
+              </div>
+            </section>
+          </aside>
+
+          <section class="canvas-column" aria-labelledby="preview-heading">
+            <div id="previewPanel" class="panel canvas-panel">
+              <div class="canvas-header"><div><span class="section-kicker">效果预览</span><h2 id="preview-heading"><span id="selectedProductName">选择一款产品</span></h2></div><select id="productViewSelect" class="product-view-select" aria-label="切换产品照片或加工面" hidden></select></div>
+              <div class="editor-tools" role="group" aria-label="对象编辑工具"><button id="toolSelect" class="editor-tool-button" type="button" aria-pressed="true">选择 / 移动</button><button id="selectAllArtwork" class="editor-tool-button" type="button" disabled title="全选文字和图案后一起移动（Ctrl+A / ⌘A）">全选 LOGO</button><button id="fitProductView" hidden class="editor-tool-button" type="button" title="缩回整张产品图">完整产品</button><button id="transformMode" class="editor-tool-button" type="button" title="再次点击选中对象切换旋转">缩放模式</button><label class="editor-outline-toggle"><input id="outlineView" type="checkbox">轮廓查看</label><button id="deleteSelectedArtwork" hidden class="editor-tool-button" type="button" disabled title="删除选中的文字或图案，可同时删除多个（Delete / Backspace）">删除选中</button><button id="bowlSurfacePreview" class="editor-tool-button" type="button" disabled aria-pressed="false">器型贴合</button><span class="editor-tool-help">拖产品查看 · 全选后一起移动 · Shift 点选 · 滚轮缩放</span></div>
+
+              <div class="stage-viewport">
+                <div class="stage-board stage-shell">
+                  <canvas id="stageCanvas" width="1200" height="900" tabindex="0" aria-label="产品与 LOGO 效果编辑画布，拖动产品查看，全选后一起移动，Shift 点选，滚轮缩放"></canvas>
+                  <div id="stageEmpty" class="stage-empty"><span class="stage-empty-icon"><svg class="icon"><use href="#i-image"/></svg></span><h3>从一款产品开始</h3><p>选择产品，放入客户 LOGO，<br>在这里调整大小与位置。</p></div>
+                </div>
+              </div>
+              <div class="product-views-slot"><section id="productViews" class="product-views" aria-label="产品照片与加工面" hidden>
+                <div class="product-view-heading"><strong>产品照片 / 加工面</strong><span>切换后保留尺寸，请核对落点</span></div>
+                <div id="productViewStrip" class="product-view-strip"></div>
+                <p id="productPhotoSource" class="product-photo-source"></p>
+              </section></div>
+
+              <div class="canvas-toolbar"><div class="preview-status" aria-label="预览提示"><div id="printAreaInfo" class="print-area-info" hidden>实际尺寸与可加工区域以产品模板为准。</div></div><div class="preview-view-tools" role="group" aria-label="放大产品与图案"><button id="zoomProduct" class="preview-view-button" type="button" disabled>放大产品</button><button id="zoomLogo" class="preview-view-button" type="button" disabled title="取消选中或移出视野后也可找回图案">定位 LOGO</button><button id="expandPreview" class="preview-view-button" type="button" aria-expanded="false" aria-controls="previewPanel">大图查看</button><div class="zoom-controls" aria-label="画布缩放"><button id="zoomOut" class="icon-button" type="button" aria-label="缩小预览">−</button><output id="previewZoom" aria-label="预览缩放比例">100%</output><button id="zoomIn" class="icon-button" type="button" aria-label="放大预览">+</button><button id="resetPlacement" class="preview-view-button" type="button" title="恢复产品全图；不改变LOGO尺寸与位置">适合窗口</button></div></div></div>
+            </div>
+          </section>
+
+          <aside class="settings-column">
+            <section class="panel placement-panel" aria-labelledby="placement-heading" hidden inert aria-hidden="true">
+              <div class="panel-heading"><div><span class="section-kicker">排版</span><h2 id="placement-heading">尺寸与位置</h2></div></div>
+              <div class="field-grid two-columns">
+                <label class="field" for="logoWidth"><span class="field-label">宽度 <span data-placement-unit>mm</span></span><input id="logoWidth" type="number" min="0.1" step="0.1" value="50" inputmode="decimal"></label>
+                <label class="field" for="logoHeight"><span class="field-label">高度 <span data-placement-unit>mm</span></span><input id="logoHeight" type="number" min="0.1" step="0.1" value="20" inputmode="decimal"></label>
+              </div>
+              <label class="checkbox-label ratio-toggle" for="lockRatio"><input id="lockRatio" type="checkbox" checked><span>数值输入时锁定比例</span></label>
+              <label class="checkbox-label free-position-control" for="freePosition" hidden><input id="freePosition" type="checkbox" checked><span>自由摆放</span></label>
+              <div class="field-grid two-columns">
+                <label class="field" for="posX"><span class="field-label">水平 X <span data-placement-unit>mm</span></span><input id="posX" type="number" step="0.1" value="0" inputmode="decimal"></label>
+                <label class="field" for="posY"><span class="field-label">垂直 Y <span data-placement-unit>mm</span></span><input id="posY" type="number" step="0.1" value="0" inputmode="decimal"></label>
+              </div>
+              <div class="placement-quick-actions"><button id="centerLogo" class="btn btn-secondary" type="button">图中居中</button><button id="fitLogo" class="btn btn-secondary" type="button">重置大小</button></div>
+              <div class="field-grid two-columns appearance-fields">
+                <label class="field" for="logoRotation"><span class="field-label">旋转 <span>°</span></span><input id="logoRotation" type="number" min="-180" max="180" step="1" value="0"></label>
+              </div>
+              <label class="field range-field opacity-field" for="logoOpacity"><span class="field-label">效果深浅</span><input id="logoOpacity" type="range" min="10" max="100" value="85"></label>
+              <details id="surfaceSettings" class="surface-settings"><summary>手动器型贴合</summary><label class="checkbox-label" for="surfaceEnabled"><input id="surfaceEnabled" type="checkbox"><span>模拟贴合碗内凹面</span></label><label class="field range-field" for="surfaceCurve"><span class="field-label">弯曲方向与弧度 <output id="surfaceCurveValue">0%</output></span><input id="surfaceCurve" type="range" min="-55" max="55" value="0"></label><label class="field range-field" for="surfaceCompression"><span class="field-label">内壁透视压缩 <output id="surfaceCompressionValue">100%</output></span><input id="surfaceCompression" type="range" min="45" max="100" value="100"></label><label class="field range-field" for="surfacePerspective"><span class="field-label">上窄下宽 <output id="surfacePerspectiveValue">0%</output></span><input id="surfacePerspective" type="range" min="-25" max="25" value="0"></label><p>点击「器型贴合」进入手动工具，再拖动弯曲、压缩、透视控制点；拖图案主体移动位置。进入工具不自动变形。PNG包含贴合预览，PLT / SVG保留平面生产轮廓。</p></details>
+            </section>
+
+            <section class="panel order-panel" aria-labelledby="order-heading">
+              <div class="panel-heading order-session-heading"><h2 id="order-heading">客户与订单</h2><div class="customer-session-actions"><button id="switchCustomer" class="customer-session-button" type="button" aria-haspopup="dialog" aria-controls="customerDraftPopover" aria-expanded="false" title="切换到已暂存的客户">切换 <span id="customerDraftCount">0</span> ▾</button><button id="nextCustomer" class="customer-session-button customer-session-next" type="button" title="先保存当前设计，再接待下一位客户">下一位</button></div></div>
+              <div class="order-capture">
+                <div class="order-paste-row">
+                  <button id="orderPasteZone" class="order-paste-zone" type="button"><strong>粘贴订单截图或复制文本</strong><span>千牛 / 抖店 / 拼多多 · 含备注</span></button>
+                  <button id="orderScreenshotPreview" class="order-screenshot-preview" type="button" aria-label="放大查看最近一次订单截图" aria-haspopup="dialog" hidden><img id="orderScreenshotImage" alt="最近一次订单截图"><span>点击放大</span></button>
+                </div>
+                <div class="order-capture-actions"><button id="chooseOrderScreenshot" class="text-button" type="button">选择截图</button><button id="copyOrderText" class="text-button" type="button" disabled>复制订单文字</button><button id="clearOrderData" class="text-button" type="button" title="清空截图、客户、订单编号、备注和收货信息" disabled>一键清空</button><input id="orderScreenshotInput" type="file" accept="image/png,image/jpeg,image/webp" aria-label="选择订单截图" hidden></div>
+                <details class="order-helper-settings"><summary>截图识别与交接助手</summary><p>产品资料从服务器加载。Windows 助手支持一键复制后按一次 Ctrl+V 粘贴订单文字、效果图和 PLT。Mac 助手还提供截图识别和识图检索。</p><button id="connectOrderHelper" class="text-button" type="button">连接识别 / 交接助手</button><a href="./downloads/order-helper-macos.zip?v=1.5.7" download>下载 macOS 助手 1.5.7</a><a href="./downloads/order-helper-windows.zip?v=1.0.1" download>下载 Windows 助手 1.0.1 测试版</a></details>
+                <p id="orderCaptureStatus" class="sr-only" role="status" aria-live="polite"></p>
+
+              </div>
+              <label class="field" for="customerName"><span class="field-label">客户名称<span id="customerDraftStatus" class="customer-draft-status">制作中</span></span><input id="customerName" maxlength="100" type="text" placeholder="填写客户或店名" autocomplete="off"></label>
+              <label class="field" for="orderNo"><span class="field-label">订单编号</span><input id="orderNo" maxlength="100" type="text" placeholder="用于区分本次定制" autocomplete="off"></label>
+              <label class="field" for="orderNote"><span class="field-label">订单备注</span><textarea id="orderNote" maxlength="2000" rows="2" placeholder="规格、工艺或客户要求"></textarea></label>
+              <label class="order-extra-details" for="orderDetails"><span>收货 / 商品信息</span><textarea id="orderDetails" maxlength="4000" rows="3" placeholder="截图识别后自动填写，支持手动修改"></textarea></label>
+
+            </section>
+
+            <section class="panel output-panel" aria-labelledby="output-heading">
+              <div class="workspace-panel-body output-tools-body">
+              <div class="panel-heading"><div><span class="section-kicker">输出</span><h2 id="output-heading">确认与下载</h2></div></div>
+              <div class="proof-confirm-actions"><button id="recordColorLogo" class="btn btn-secondary full-width" type="button" disabled>彩色 LOGO 记录</button>
+              <button id="openConfirm" class="btn btn-primary full-width" type="button" disabled><svg class="icon"><use href="#i-check"/></svg>记录客户确认</button></div>
+              <p id="logoImageExportStatus" class="logo-image-export-status" role="status" aria-live="polite"></p>
+              <div class="production-downloads"><button id="downloadPlt" class="btn btn-dark" type="button" disabled>下载 PLT</button><button id="downloadSvg" class="btn btn-secondary" type="button" title="CorelDRAW导入后可另存为CDR；闭合轮廓、毫米尺寸、无需字体" disabled>SVG（CDR用）</button></div>
+              <label class="field logo-export-name-field" for="logoExportName"><span class="field-label">LOGO名称</span><input id="logoExportName" type="text" maxlength="200" placeholder="填写店名，用于PLT命名" autocomplete="off"></label>
+              <p id="handoffHelp" class="handoff-help">一次复制订单正文、效果图和PLT文件。</p>
+              <p id="handoffState" class="handoff-state" role="status" aria-live="polite"></p>
+              </div>
+              <div class="workspace-panel-footer output-tools-footer">
+              <button id="copyHandoff" class="btn btn-primary full-width copy-handoff" type="button" aria-describedby="handoffHelp handoffState" disabled>一键复制</button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <section id="templatesView" class="view secondary-view" aria-labelledby="templates-heading" hidden>
+        <div class="view-heading"><div><p class="eyebrow">PRODUCT LIBRARY</p><h2 id="templates-heading">产品模板</h2><p>为不同产品保存底图、实际尺寸与可加工区域。</p></div></div>
+        <div class="template-manager-layout">
+          <section class="panel template-form-panel"><div class="panel-heading"><h3>新增产品模板</h3></div><div id="templateForm" class="template-form"><p class="field-hint">上传无客户 LOGO 的产品图，填写真实尺寸并标定可加工区域。</p></div></section>
+          <section class="panel template-list-panel">
+            <div class="panel-heading"><h3>可用模板</h3><button id="productTrashTrigger" class="product-trash-trigger" type="button">回收站</button></div>
+            <div class="template-search-row" role="search" aria-label="查询产品模板">
+              <label class="search-input" for="templateSearch"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input id="templateSearch" type="search" placeholder="查询货号、名称、花色、分类或原文件名" autocomplete="off" aria-label="查询产品模板" aria-controls="templatesList" aria-describedby="templateSearchCount"></label>
+              <button id="templateSearchClear" class="btn btn-secondary" type="button" disabled>清空</button>
+            </div>
+            <p id="templateSearchCount" class="template-search-count muted" role="status" aria-live="polite"></p>
+            <div id="templatesEmpty" class="empty-state" hidden><svg class="icon"><use href="#i-template"/></svg><h3>还没有产品模板</h3><p>添加产品照片和实际尺寸，开始建立模板库。</p></div>
+            <div id="templatesList" class="templates-list"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="draftsView" class="view secondary-view" aria-labelledby="drafts-heading" hidden>
+        <div class="view-heading"><div><p class="eyebrow">SAVED PROJECTS</p><h2 id="drafts-heading">本地草稿</h2><p>继续处理尚未确认的客户。确认成功后移入客户数据，设计与文件继续保留。</p></div></div>
+        <div id="draftEmpty" class="panel empty-state draft-empty"><svg class="icon"><use href="#i-draft"/></svg><h3>暂无待处理草稿</h3><p>设计会自动保存；在工作台点击“下一位”，可暂存当前客户并开始新客户。</p></div>
+        <div id="draftsList" class="drafts-list"></div>
+      </section>
+
+      <section id="customersView" class="view secondary-view" aria-label="客户数据" hidden><div id="customerRecordsContent"></div></section>
+
+      <footer class="app-footer"><span>草稿保存在当前浏览器，可导出项目文件交接。</span><span>定制出图工作台 · V1</span></footer>
+    </main>
+  </div>
+
+  <dialog id="aiLogoCompareDialog" class="confirmation-dialog ai-logo-compare-dialog" aria-labelledby="aiLogoCompareTitle" aria-describedby="aiLogoCandidateState aiLogoCompareHint">
+    <div class="dialog-head"><div><h2 id="aiLogoCompareTitle">原LOGO与候选稿对照</h2><p>原LOGO尚未改动。整理现有轮廓与主体，不改变中英文、图标和排版；彩色标保留原色。</p></div><button id="aiLogoCloseCompare" class="btn btn-quiet" type="button" aria-label="关闭对照并保留原LOGO">关闭</button></div>
+    <div class="ai-logo-compare-grid"><figure><figcaption>当前原LOGO</figcaption><div class="ai-logo-compare-image"><img id="aiLogoOriginalCompare" alt="当前使用的原LOGO"></div></figure><figure><figcaption>AI候选稿 · 尚未采用</figcaption><div class="ai-logo-compare-image"><img id="aiLogoCandidateCompare" alt="AI整理候选稿，尚未替换原LOGO"></div></figure></div>
+    <p id="aiLogoCandidateState" class="ai-logo-candidate-state" role="status" aria-live="polite"></p><p id="aiLogoCompareDimensions" class="field-hint"></p>
+    <p id="aiLogoCompareHint" class="field-hint">轮廓差异检查不能判断文字是否正确，请逐字核对中英文。字、图标或排版有变化时，请保留原LOGO。采用后导出SVG矢量，CorelDRAW导入后可另存为CDR。</p>
+    <div class="dialog-actions"><button id="aiLogoKeepOriginal" class="btn btn-secondary" type="button">保留原LOGO</button><button id="aiLogoAdopt" class="btn btn-primary" type="button" disabled>采用整理结果</button></div>
+  </dialog>
+  <dialog id="orderScreenshotDialog" class="order-screenshot-dialog" aria-labelledby="orderScreenshotTitle"><div class="dialog-head"><h2 id="orderScreenshotTitle">订单截图</h2><button id="closeOrderScreenshot" class="btn btn-quiet" type="button">关闭</button></div><img id="orderScreenshotLarge" alt="订单截图放大预览"></dialog>
+  <dialog id="shortcutHelpDialog" class="shortcut-help-dialog" aria-labelledby="shortcutHelpTitle" aria-describedby="shortcutHelpIntro">
+    <div class="shortcut-help-head">
+      <div><h2 id="shortcutHelpTitle">快捷键速查</h2><p id="shortcutHelpIntro">先点击画布再使用编辑快捷键。Windows 使用 Ctrl，Mac 使用 ⌘；旋转对齐仍使用 Ctrl。</p></div>
+      <form method="dialog"><button class="btn btn-quiet" type="submit" autofocus>关闭</button></form>
+    </div>
+    <div class="shortcut-help-grid">
+      <section aria-labelledby="shortcutSelectionTitle"><h3 id="shortcutSelectionTitle">选择与移动</h3><dl>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>A</kbd></dt><dd>全选 LOGO；画布或对象列表中可用</dd></div>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>Z</kbd></dt><dd>撤销设计；加 Shift 重做，输入框保留原生文字撤销</dd></div>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>D</kbd></dt><dd>复制选中的文字或图案</dd></div>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>G</kbd></dt><dd>组合选中对象；加 Shift 取消组合</dd></div>
+        <div><dt><kbd>Shift</kbd> + 点击</dt><dd>增加或取消选择一个对象</dd></div>
+        <div><dt>拖动已选 LOGO</dt><dd>一起移动所有选中对象，保持间距</dd></div>
+        <div><dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>小步移动；按住 <kbd>Shift</kbd> 加快</dd></div>
+        <div><dt><kbd>Delete</kbd> / <kbd>Backspace</kbd></dt><dd>删除选中的文字或图案</dd></div>
+        <div><dt>点击画布空白</dt><dd>取消选择；单击 LOGO 选中对象或完整组合</dd></div>
+      </dl></section>
+      <section aria-labelledby="shortcutTransformTitle"><h3 id="shortcutTransformTitle">大小与旋转<span>先单选一个 LOGO</span></h3><dl>
+        <div><dt>拖动角点 / 边中点</dt><dd>等比缩放 / 单向拉伸</dd></div>
+        <div><dt><kbd>Shift</kbd> + 拖缩放点</dt><dd>从中心缩放</dd></div>
+        <div><dt><kbd>Alt</kbd> / <kbd>Option</kbd> + 拖角点</dt><dd>自由拉伸宽高</dd></div>
+        <div><dt>再点已选 LOGO</dt><dd>切换缩放与旋转模式</dd></div>
+        <div><dt><kbd>Ctrl</kbd> + 拖旋转角点</dt><dd>旋转按 15° 对齐；Mac 同样用 Ctrl</dd></div>
+      </dl></section>
+      <section aria-labelledby="shortcutViewTitle"><h3 id="shortcutViewTitle">查看画面</h3><dl>
+        <div><dt>鼠标滚轮</dt><dd>围绕鼠标位置放大或缩小</dd></div>
+        <div><dt><kbd>空格</kbd> + 拖动</dt><dd>平移产品画面；也可按住鼠标中键拖动</dd></div>
+        <div><dt>拖动产品 / 空白处</dt><dd>平移画面，保留 LOGO 的位置与尺寸</dd></div>
+        <div><dt><kbd>Esc</kbd></dt><dd>关闭弹窗，或退出大图、器型贴合编辑</dd></div>
+      </dl></section>
+      <section aria-labelledby="shortcutPasteTitle"><h3 id="shortcutPasteTitle">粘贴图片与订单</h3><dl>
+        <div><dt><kbd>Ctrl</kbd> / <kbd>⌘</kbd> + <kbd>V</kbd></dt><dd>先点击对应区域，再粘贴内容</dd></div>
+        <div><dt>LOGO 区 / 画布</dt><dd>粘贴 LOGO 图片，新增图案</dd></div>
+        <div><dt>订单粘贴区</dt><dd>粘贴订单截图或平台复制的订单文字</dd></div>
+        <div><dt>搜同款浮窗</dt><dd>粘贴商品图片，查找同款</dd></div>
+      </dl></section>
+    </div>
+    <p class="shortcut-help-note">输入框中的全选、删除和粘贴保持文字编辑行为。排版会自动保存到当前浏览器。</p>
+  </dialog>
+  <div id="toastRegion" class="toast-region" role="status" aria-live="polite" aria-atomic="true"></div>
+  <script type="module" src="./shortcut-help.js?v=33261d046527"></script>
+  <script type="module" src="./app-loader.js?v=8556d27911df"></script>
+</body>
+</html>

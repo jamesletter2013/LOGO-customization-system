@@ -42,7 +42,7 @@ function fixture(){
     };
   };
   const context=vm.createContext({project,products:[structuredClone(formal)],customProducts:[],catalogVersion:'current',selectedProduct:structuredClone(formal),productImage:images.get(formal.image),
-    loading:false,logoPending:false,tracePending:false,productViewPending:false,confirmationPending:false,saveTimer:null,clearTimeout,productGeneration:0,traceGeneration:0,logoUploadGeneration:0,productListKey:'',productListLimit:60,templateListLimit:60,zoom:2,viewCenter:{x:10,y:20},viewPan:null,drag:null,trace,objectSelected:true,selectedArtworkIds:new Set(),objectTransformMode:'scale',newImageAppearance:'mono',
+    loading:false,logoPending:false,tracePending:false,productViewPending:false,confirmationPending:false,customerSessionBusy:false,saveTimer:null,clearTimeout,productGeneration:0,traceGeneration:0,logoUploadGeneration:0,productListKey:'',productListLimit:60,templateListLimit:60,zoom:2,viewCenter:{x:10,y:20},viewPan:null,drag:null,trace,objectSelected:true,selectedArtworkIds:new Set(),objectTransformMode:'scale',newImageAppearance:'mono',
     clone:structuredClone,structuredClone,createArtwork,activeArtwork,removeTemporaryProductDuplicates,uid:()=> 'fixture-'+(++sequence),now:()=> '2026-12-01T03:00:00Z',number:(value,fallback=0)=>Number.isFinite(Number(value))?Number(value):fallback,round:(n,d=2)=>Math.round(n*10**d)/10**d,
     readableDate:()=> '时间',escape:value=>String(value??''),$,
     document:{getElementById:$,createElement:tag=>tag==='canvas'?makeCanvas():element(),querySelectorAll:selector=>selector==='[data-placement-unit]'?units:[]},

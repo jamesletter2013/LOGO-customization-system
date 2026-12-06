@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {createLogoEditor} from '../web/logo-editor.js';
 import {flattenPenPath} from '../web/pen-selection.js';
 
-function platform(t,{onApply,onRebuild,loadImage,renderPreview,nativePixels=false}={}){
+function platform(t,{onApply,onPhoto,onRebuild,loadImage,renderPreview,nativePixels=false}={}){
   let editor;
   const originals=Object.fromEntries(['document','ImageData','requestAnimationFrame','cancelAnimationFrame'].map(key=>[key,globalThis[key]]));
   t.after(()=>{try{editor?.close();}finally{for(const[key,value]of Object.entries(originals)){if(value===undefined)delete globalThis[key];else globalThis[key]=value;}}});
@@ -41,7 +41,7 @@ function platform(t,{onApply,onRebuild,loadImage,renderPreview,nativePixels=fals
   globalThis.requestAnimationFrame=fn=>{frames.set(++nextFrame,fn);return nextFrame;};globalThis.cancelAnimationFrame=id=>frames.delete(id);
   // This fixture inspects extraction pixels; the renderer has separate path
   // tests and browser coverage with a real Canvas implementation.
-  editor=createLogoEditor({loadImage:loadImage||(async()=>image),onRebuild,renderPreview:renderPreview||((canvas,{mask,colorCanvas,maskCanvas,appearanceMode})=>{canvas.width=mask.width;canvas.height=mask.height;canvas.getContext('2d').drawImage(appearanceMode==='color'?colorCanvas:maskCanvas,0,0);}),onApply:async payload=>{applied.push(payload);return onApply?.(payload);},onError:error=>errors.push(error)});
+  editor=createLogoEditor({loadImage:loadImage||(async()=>image),onPhoto,onRebuild,renderPreview:renderPreview||((canvas,{mask,colorCanvas,maskCanvas,appearanceMode})=>{canvas.width=mask.width;canvas.height=mask.height;canvas.getContext('2d').drawImage(appearanceMode==='color'?colorCanvas:maskCanvas,0,0);}),onApply:async payload=>{applied.push(payload);return onApply?.(payload);},onError:error=>errors.push(error)});
   const pointer=(id,type,x,y,extra={})=>{const canvas=controls.get(id),r=canvas.getBoundingClientRect();return canvas.dispatch(type,{clientX:r.left+x/canvas.width*r.width,clientY:r.top+y/canvas.height*r.height,...extra});};
   const viewportPointer=(id,type,x,y,extra={})=>{const wrap=controls.get(id).parentElement,r=wrap.getBoundingClientRect();return wrap.dispatch(type,{clientX:r.left+x,clientY:r.top+y,...extra});};
   const outsidePointer=(id,type,x,y,extra={})=>{const canvas=controls.get(id),r=canvas.getBoundingClientRect();return canvas.parentElement.dispatch(type,{clientX:r.left+x/canvas.width*r.width,clientY:r.top+y/canvas.height*r.height,...extra});};
@@ -50,7 +50,7 @@ function platform(t,{onApply,onRebuild,loadImage,renderPreview,nativePixels=fals
   const click=id=>controls.get(id).onclick(),set=(id,value,event='change')=>{controls.get(id).value=String(value);controls.get(id).dispatch(event);};
   const output=payload=>JSON.parse(Buffer.from(payload.dataUrl.split(',')[1],'base64').toString());
   const alpha=(bitmap,x,y)=>bitmap.data[(y*bitmap.width+x)*4+3];
-  return {editor,controls,scrolls,applied,errors,image,pointer,viewportPointer,outsidePointer,wheel,pan,click,set,output,alpha,get dialog(){return dialog;}};
+  return {editor,controls,scrolls,applied,errors,image,pointer,viewportPointer,outsidePointer,wheel,pan,click,set,output,alpha,frameIds:()=>[...frames.keys()],flushFrames(){const callbacks=[...frames.values()];frames.clear();for(const callback of callbacks)callback();},get dialog(){return dialog;}};
 }
 
 test('text rebuild opens an explicit candidate workflow with the source and identity, without applying the extraction',async t=>{
@@ -364,6 +364,73 @@ test('a stale image load cannot reopen or replace a newer editor session',async 
   const p=platform(t,{loadImage:src=>src==='a'?delayed:Promise.resolve(images.b)}),old=p.editor.open({source:'a',token:{id:'a'}});
   await p.editor.open({source:'b',token:{id:'b'}});release(images.a);await old;
   assert.equal(p.controls.get('cutoutSource').width,10);assert.equal(p.controls.get('cutoutSource').height,8);await p.click('cutoutApply');assert.equal(p.applied[0].source,'b');assert.deepEqual(p.applied[0].token,{id:'b'});
+});
+
+test('initial reset restores the normalized opening color recipe exactly and is one undoable edit',async t=>{
+  const image=multicolorImage(),photos=[],p=platform(t,{loadImage:async()=>image,onPhoto:payload=>photos.push(payload)}),token={projectId:'saved-project',objectId:'saved-color',generation:7};
+  const settings={mode:'dark',threshold:221.5,alphaThreshold:17,tolerance:93,color:[3,4,5],paintColor:[91,92,93],blankBase:false,
+    crop:{x:4,y:4,width:24,height:22},eraseRects:[{x:8,y:8,width:1,height:1}],
+    manualStrokes:[{shape:'rect',mode:'erase',rect:{x:18,y:8,width:1,height:1}},{mode:'add',radius:.3,points:[[5.5,5.5]],color:[91,92,93]}],
+    localRegions:[{rect:{x:6,y:6,width:5,height:5},mode:'dark',threshold:99}],keepComponentSeeds:[[10,10]]},original=structuredClone(settings);
+  await p.editor.open({source:'saved-color-source',settings,appearanceMode:'color',token});
+  const opening=structuredClone(p.controls.get('cutoutPreview').bitmap);await p.click('cutoutApply');const baseline=p.applied[0];
+  assert.equal(baseline.settings.mode,'alpha','the opening snapshot includes required legacy color repair');assert.equal(baseline.settings.colorFillVersion,1);
+  assert.equal(baseline.settings.threshold,221.5);assert.deepEqual(baseline.settings.crop,original.crop);assert.deepEqual(baseline.settings.manualStrokes,original.manualStrokes);
+  assert.deepEqual(rgba(colorOutput(baseline),4,3),[230,30,40,255]);assert.equal(p.alpha(colorOutput(baseline),6,5),0);
+  await p.editor.open({source:'saved-color-source',settings,appearanceMode:'color',token});assert.deepEqual(p.controls.get('cutoutPreview').bitmap,opening);
+  p.set('cutoutAppearanceMode','mono');p.set('cutoutThreshold',111.5,'input');p.controls.get('cutoutThreshold').dispatch('change');
+  p.click('cutoutBrushErase');p.set('cutoutBrushSize',3,'input');p.pointer('cutoutSource','pointerdown',10.5,10.5);p.pointer('cutoutSource','pointerup',11.5,10.5);
+  p.click('cutoutCropTool');p.pointer('cutoutSource','pointerdown',6,6);p.pointer('cutoutSource','pointerup',24,22);
+  p.click('cutoutLocalTool');p.set('cutoutLocalMode','dark');p.pointer('cutoutSource','pointerdown',19,6);p.pointer('cutoutSource','pointerup',24,12);
+  const modified=structuredClone(p.controls.get('cutoutPreview').bitmap),controlIds=['cutoutAppearanceMode','cutoutMode','cutoutThreshold','cutoutX','cutoutY','cutoutWidth','cutoutHeight'],values=()=>controlIds.map(id=>p.controls.get(id).value),modifiedValues=values();
+  assert.notDeepEqual(modified,opening);p.click('cutoutInitialReset');p.click('cutoutInitialReset');
+  assert.deepEqual(p.controls.get('cutoutPreview').bitmap,opening);assert.equal(p.controls.get('cutoutAppearanceMode').value,'color');assert.equal(Number(p.controls.get('cutoutThreshold').value),221.5);
+  assert.equal(p.applied.length,1,'restoring is local and does not apply to the product');assert.deepEqual(photos,[]);
+  p.click('cutoutUndo');assert.deepEqual(p.controls.get('cutoutPreview').bitmap,modified);assert.deepEqual(values(),modifiedValues,'one undo returns all completed modifications, even after a no-op second reset');
+  p.click('cutoutRedo');assert.deepEqual(p.controls.get('cutoutPreview').bitmap,opening);await p.click('cutoutApply');const restored=p.applied[1];
+  assert.deepEqual(restored.settings,baseline.settings);assert.equal(restored.appearanceMode,'color');assert.equal(restored.source,'saved-color-source');assert.deepEqual(restored.token,token);
+  assert.deepEqual(p.output(restored),p.output(baseline));assert.deepEqual(colorOutput(restored),colorOutput(baseline));sameAlpha(p.output(restored),colorOutput(restored));
+  assert.deepEqual(settings,original);assert.deepEqual(photos,[]);assert.deepEqual(p.errors,[]);
+});
+
+test('initial reset cancels unfinished strokes and selections, stale frames and every temporary inspection view',async t=>{
+  const p=platform(t),rectangles=()=>['cutoutSource','cutoutPreview'].map(id=>p.controls.get(id).getBoundingClientRect());
+  for(const pending of ['brush','pen','polygon']){
+    await p.editor.open({source:'pending-'+pending,settings:{mode:'alpha'},token:{pending}});
+    const opening=structuredClone(p.controls.get('cutoutPreview').bitmap),initialRects=rectangles();
+    p.set('cutoutZoom',4);p.pan('cutoutSource',37,-24);p.pan('cutoutPreview',-53,31);p.set('cutoutCheckBackground','green');
+    p.controls.get('cutoutOverlay').checked=false;p.controls.get('cutoutOverlay').dispatch('change');p.set('cutoutBrushSize',22,'input');p.set('cutoutLocalMode','dark');p.click('cutoutExpand');
+    p.controls.get('cutoutAdvanced').open=true;p.controls.get('cutoutCoordinates').open=true;
+    if(pending==='brush'){p.click('cutoutBrushAdd');p.pointer('cutoutSource','pointerdown',3.5,3.5);p.pointer('cutoutSource','pointermove',5.5,3.5);}
+    else {p.click(pending==='pen'?'cutoutLassoTool':'cutoutPolygonTool');if(pending==='pen')p.set('cutoutZoom',4);for(const point of [[3,2],[15,2],[15,10]]){p.pointer('cutoutSource','pointerdown',...point);p.pointer('cutoutSource','pointerup',...point);}}
+    p.controls.get('cutoutMoreTools').open=true;const staleFrames=p.frameIds();assert(staleFrames.length>0,'expansion or an unfinished stroke queues work to cancel');
+    p.click('cutoutInitialReset');
+    for(const id of staleFrames)assert.equal(p.frameIds().includes(id),false,'queued work from the old view is cancelled');
+    p.pointer('cutoutSource','pointerup',8.5,4.5);p.flushFrames();
+    assert.deepEqual(p.controls.get('cutoutPreview').bitmap,opening);assert.deepEqual(rectangles(),initialRects);assert.equal(p.controls.get('cutoutZoom').value,'1');
+    assert.equal(p.controls.get('cutoutCropTool')['aria-pressed'],'true');assert.equal(p.controls.get('cutoutPanTool')['aria-pressed'],'false');assert.equal(p.controls.get('cutoutApply').disabled,false);assert.equal(p.controls.get('cutoutUndo').disabled,true);
+    assert.equal(p.controls.get('cutoutCheckBackground').value,'checker');assert.equal(p.scrolls[1].style.backgroundImage,'');assert.equal(p.scrolls[1].style.backgroundColor,'');assert.equal(p.controls.get('cutoutOverlay').checked,true);
+    assert.equal(p.controls.get('cutoutBrushSize').value,'8');assert.equal(p.controls.get('cutoutBrushValue').textContent,'8 px');assert.equal(p.controls.get('cutoutLocalMode').value,'outline');
+    for(const id of ['cutoutMoreTools','cutoutAdvanced','cutoutCoordinates'])assert.equal(p.controls.get(id).open,false);
+    assert.doesNotMatch(p.dialog.className,/cutout-expanded/);assert.equal(p.controls.get('cutoutExpand')['aria-pressed'],'false');assert.equal(p.controls.get('cutoutExpand').textContent,'大图模式');
+    await p.click('cutoutApply');assert.deepEqual(p.applied.at(-1).settings.manualStrokes,[]);
+  }
+  assert.deepEqual(p.errors,[]);
+});
+
+test('initial reset belongs to the newest loaded image and cannot alter an applying or closed session',async t=>{
+  let releaseA,resolveApply;const delayedA=new Promise(resolve=>releaseA=resolve),photos=[],loads=[],imageB={naturalWidth:10,naturalHeight:8,data:new Uint8ClampedArray(10*8*4).fill(255)};
+  imageB.data.set([10,40,180,255],(3*10+3)*4);
+  const p=platform(t,{loadImage:src=>{loads.push(src);return src==='image-a'?delayedA:Promise.resolve(imageB);},onApply:()=>new Promise(resolve=>resolveApply=resolve),onPhoto:payload=>photos.push(payload)});
+  const oldOpen=p.editor.open({source:'image-a',settings:{mode:'alpha'},token:{id:'a'}}),settingsB={mode:'alpha',colorFillVersion:1,threshold:77.5,crop:{x:1,y:1,width:8,height:6},manualStrokes:[{shape:'rect',mode:'erase',rect:{x:2,y:2,width:1,height:1}}]},tokenB={id:'b',generation:9};
+  await p.editor.open({source:'image-b',settings:settingsB,appearanceMode:'color',token:tokenB});const openingB=structuredClone(p.controls.get('cutoutPreview').bitmap);
+  p.click('cutoutBrushErase');p.set('cutoutBrushSize',2,'input');p.pointer('cutoutSource','pointerdown',4.5,4.5);p.pointer('cutoutSource','pointerup',5.5,4.5);p.click('cutoutInitialReset');assert.deepEqual(p.controls.get('cutoutPreview').bitmap,openingB);
+  releaseA(multicolorImage());await oldOpen;p.click('cutoutInitialReset');assert.deepEqual(p.controls.get('cutoutPreview').bitmap,openingB);assert.equal(p.controls.get('cutoutSource').width,10);
+  p.set('cutoutZoom',2);p.set('cutoutCheckBackground','black');const busyRect=p.controls.get('cutoutSource').getBoundingClientRect(),submitted=p.click('cutoutApply');
+  assert.equal(p.controls.get('cutoutInitialReset').disabled,true);p.click('cutoutInitialReset');await p.editor.open({source:'image-a',token:{id:'attempted-replacement'}});
+  assert.deepEqual(loads,['image-a','image-b']);assert.deepEqual(p.controls.get('cutoutSource').getBoundingClientRect(),busyRect);assert.equal(p.controls.get('cutoutCheckBackground').value,'black');assert.deepEqual(p.controls.get('cutoutPreview').bitmap,openingB);
+  assert.equal(p.applied.length,1);assert.equal(p.applied[0].source,'image-b');assert.deepEqual(p.applied[0].token,tokenB);assert.deepEqual(p.applied[0].settings.crop,settingsB.crop);assert.deepEqual(p.applied[0].settings.manualStrokes,settingsB.manualStrokes);assert.equal(p.applied[0].settings.threshold,77.5);assert.deepEqual(photos,[]);
+  resolveApply();await submitted;assert.equal(p.dialog.open,false);p.click('cutoutInitialReset');assert.equal(p.dialog.open,false);assert.equal(p.applied.length,1);assert.deepEqual(p.errors,[]);
 });
 
 test('flipping a reversed mask preserves crop and manual edits through undo, redo, saving, and reopening',async t=>{

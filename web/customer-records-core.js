@@ -1,7 +1,6 @@
 import {logoPltFilename,recognizedLogoName} from './order-core.js?v=8ba3bd23826b';
 
 const text = value => String(value ?? '').replace(/\r/g, '').trim();
-const confirmationTimeFormatter = new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 
 function field(details, labels) {
   const pattern = new RegExp(`^(?:${labels})\\s*[:：]\\s*(.*?)\\s*$`);
@@ -55,7 +54,10 @@ export function buildColorLogoRecord(project, product = project?.templateSnapsho
       !filename.slice(0, -4).trim() || /[\\/:*?"<>|\x00-\x1f\x7f]/.test(filename) ||
       /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[ .]|$)/i.test(filename) ||
       Array.from(filename).some(char => {const cp=char.codePointAt(0);return cp>=0xd800&&cp<=0xdfff;})) throw new Error('彩色LOGO文件名称无效，请使用安全的 PNG 或 ZIP 文件名。');
-  return {id: `color-logo:${project.id}:${project.revision}`, recordType: 'color-logo', projectId: project.id, revision: project.revision,
+  const item=project.activeCustomerProductId;
+  if (item!=null && (typeof item!=='string'||!/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(item))) throw new Error('彩色LOGO的客户产品编号无效。');
+  return {id: `color-logo:${project.id}:${item?item+':':''}${project.revision}`, recordType: 'color-logo', projectId: project.id, revision: project.revision,
+    ...(item?{customerProductId:item}:{}),
     recordedAt: at, filename, fileCount, ...orderFields(project, product)};
 }
 
@@ -84,7 +86,7 @@ export const CUSTOMER_RECORD_COLUMNS = Object.freeze([
 export function formatCustomerConfirmationTime(value) {
   const date = new Date(value);
   if (!Number.isFinite(date.getTime())) return text(value);
-  const parts = Object.fromEntries(confirmationTimeFormatter.formatToParts(date).map(part => [part.type,part.value]));
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date).map(part => [part.type,part.value]));
   return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`;
 }
 

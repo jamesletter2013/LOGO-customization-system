@@ -197,7 +197,55 @@ export function createAssetGateway(config, options = {}) {
   const scheduleTimeout = options.setTimeout || ((...args) => globalThis.setTimeout(...args));
   const cancelTimeout = options.clearTimeout || ((...args) => globalThis.clearTimeout(...args));
   const writeAiLog = options.log || (entry => globalThis.console.error(JSON.stringify(entry)));
+  const trashNow = options.now || (() => Date.now());
   let aiBusy = false;
+
+  async function productTrash(request, env, pathname) {
+    const method=request.method;
+    if(pathname!=='/api/product-trash')return jsonReply(404,{error:'未找到产品回收站接口'},method);
+    if(!['GET','HEAD','PUT'].includes(method))return jsonReply(405,{error:'此接口仅支持读取、移入回收站和恢复'},method,{allow:'GET, HEAD, PUT'});
+    const owner=(env?.CATALOG_OWNER_EMAIL||env?.AI_LOGO_OWNER_EMAIL||'').trim().toLowerCase();
+    const identity=(request.headers.get('oai-authenticated-user-email')||'').trim().toLowerCase(),canEdit=!!owner&&identity===owner;
+    if(method==='PUT'){
+      if(!identity)return jsonReply(401,{code:'CATALOG_SIGN_IN_REQUIRED',error:'请先使用站点所有者账号登录后管理共享图库'},method);
+      if(!owner)return jsonReply(503,{error:'尚未配置图库管理账号'},method);
+      if(!canEdit)return jsonReply(403,{code:'CATALOG_OWNER_REQUIRED',error:'只有站点所有者可以删除或恢复共享图库产品'},method);
+      if(request.headers.get('origin')!==new URL(request.url).origin||request.headers.get('sec-fetch-site')==='cross-site')return jsonReply(403,{error:'请从当前工作台管理产品'},method);
+    }
+    if(!env?.DB||!catalogueProductIds.size)return jsonReply(503,{error:'回收站服务暂不可用，请稍后重试'},method);
+    const serverNow=new Date(trashNow()).toISOString();
+    // A deadline is enforced on every read and mutation, even if there has been
+    // no traffic for 30 days. Keep a small tombstone so bundled seeds stay gone.
+    await env.DB.prepare("UPDATE product_trash SET state = 'purged', revision = revision + 1, deleted_at = NULL, expires_at = NULL WHERE state = 'trashed' AND expires_at <= ?").bind(serverNow).all();
+    const fields='product_id AS productId, state, revision, deleted_at AS deletedAt, expires_at AS expiresAt';
+    if(method!=='PUT'){
+      const result=await env.DB.prepare(`SELECT ${fields} FROM product_trash WHERE product_id IN (SELECT value FROM json_each(?)) ORDER BY product_id`).bind(JSON.stringify([...catalogueProductIds])).all();
+      return jsonReply(200,{records:(result.results||[]).filter(row=>catalogueProductIds.has(row.productId)),catalogueIds:[...catalogueProductIds],canEdit,requiresSignIn:!identity,serverNow},method);
+    }
+    if(!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type')||''))return jsonReply(415,{error:'请使用JSON管理产品'},method);
+    let payload;
+    try{payload=JSON.parse(new TextDecoder().decode(await aiLimitedBytes(request.body,2048)));}
+    catch(error){return jsonReply(error.aiBodyTooLarge?413:400,{error:'产品回收站提交内容无效'},method);}
+    const productId=payload?.productId,action=payload?.action,revision=payload?.revision;
+    if(!catalogueProductIds.has(productId))return jsonReply(404,{error:'该产品不在当前共享图库中'},method);
+    if(!['trash','restore'].includes(action)||!Number.isSafeInteger(revision)||revision<0)return jsonReply(400,{error:'产品操作或版本无效，请刷新后重试'},method);
+    const read=await env.DB.prepare(`SELECT ${fields} FROM product_trash WHERE product_id = ?`).bind(productId).all(),current=read.results?.[0];
+    if(current?.state==='purged')return jsonReply(410,{code:'PRODUCT_TRASH_EXPIRED',error:'该产品已超过30天保留期，不能恢复'},method);
+    if((current?.revision||0)!==revision)return jsonReply(409,{code:'PRODUCT_TRASH_CHANGED',error:'产品状态已在其他页面变化，请刷新后重试'},method);
+    if(action==='trash'&&current?.state==='trashed')return jsonReply(200,{record:current,serverNow},method);
+    if(action==='restore'&&current?.state!=='trashed')return jsonReply(409,{error:'该产品已不在回收站，请刷新后重试'},method);
+    let statement;
+    if(action==='restore')statement=env.DB.prepare(`UPDATE product_trash SET state = 'active', revision = revision + 1, deleted_at = NULL, expires_at = NULL WHERE product_id = ? AND revision = ? AND state = 'trashed' AND expires_at > ? RETURNING ${fields}`).bind(productId,revision,serverNow);
+    else{
+      const expiresAt=new Date(Date.parse(serverNow)+30*24*60*60*1000).toISOString();
+      statement=revision===0
+        ?env.DB.prepare(`INSERT INTO product_trash (product_id, state, revision, deleted_at, expires_at) VALUES (?, 'trashed', 1, ?, ?) ON CONFLICT(product_id) DO NOTHING RETURNING ${fields}`).bind(productId,serverNow,expiresAt)
+        :env.DB.prepare(`UPDATE product_trash SET state = 'trashed', revision = revision + 1, deleted_at = ?, expires_at = ? WHERE product_id = ? AND revision = ? AND state = 'active' RETURNING ${fields}`).bind(serverNow,expiresAt,productId,revision);
+    }
+    const result=await statement.all(),record=result.results?.[0];
+    if(!record)return jsonReply(409,{code:'PRODUCT_TRASH_CHANGED',error:'产品状态已变化，请刷新后重试'},method);
+    return jsonReply(200,{record,serverNow},method);
+  }
 
   async function productNames(request, env, pathname) {
     const method=request.method;
@@ -469,6 +517,7 @@ export function createAssetGateway(config, options = {}) {
     try { pathname = decodeURIComponent(new URL(request.url).pathname); }
     catch { return jsonReply(400, { error: '资源路径无效' }, request.method); }
     if (pathname==='/api/product-names'||pathname.startsWith('/api/product-names/')) return productNames(request, env, pathname);
+    if (pathname==='/api/product-trash'||pathname.startsWith('/api/product-trash/')) return productTrash(request, env, pathname);
     if (pathname.startsWith(AI_LOGO_PREFIX)) return aiLogo(request, env, pathname);
     if (pathname.startsWith(UPLOAD_PREFIX)) return upload(request, env, pathname);
     if (!['GET', 'HEAD'].includes(request.method)) return jsonReply(405, { error: '此资源仅支持GET或HEAD' }, request.method, { allow: 'GET, HEAD' });

@@ -1,4 +1,4 @@
-import {buildCustomerRecord,buildColorLogoRecord} from './customer-records-core.js?v=02d91d84a75a';
+import {buildCustomerRecord,buildColorLogoRecord} from './customer-records-core.js?v=b3922e308def';
 
 const prefix = 'customer-confirmation:';
 const kind = 'customer-confirmation';
@@ -40,9 +40,9 @@ function validateColorPair(snapshot, metadata) {
     at: metadata?.recordedAt, filename: metadata?.filename, fileCount: metadata?.fileCount,
   });
   if (!metadata || metadata.recordType !== colorKind || metadata.id !== expected.id || metadata.projectId !== snapshot.id ||
-      metadata.revision !== snapshot.revision || Object.hasOwn(metadata, 'confirmedAt')) throw new Error('彩色LOGO记录与项目版本不一致，未保存。');
+      metadata.revision !== snapshot.revision || metadata.customerProductId!==expected.customerProductId || Object.hasOwn(metadata, 'confirmedAt')) throw new Error('彩色LOGO记录与项目版本不一致，未保存。');
   const marker = snapshot.colorLogoRecorded;
-  if (marker !== undefined && (!marker || marker.id !== expected.id || marker.revision !== snapshot.revision || marker.at !== expected.recordedAt ||
+  if (marker != null && (marker.id !== expected.id || marker.revision !== snapshot.revision || marker.at !== expected.recordedAt ||
       marker.filename !== undefined && marker.filename !== expected.filename || marker.fileCount !== undefined && marker.fileCount !== expected.fileCount)) throw new Error('彩色LOGO记录时间或文件与项目标记不一致，未保存。');
   // Only small primitive metadata crosses into the record row. Artifacts and
   // arbitrary caller fields (including nested Blobs) stay out of list queries.
@@ -95,6 +95,61 @@ function validatePlt(plt) {
   return {filename: plt.filename, text: plt.text};
 }
 
+const validProductItemId=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
+const safeArchiveName=value=>typeof value==='string'&&value.length<=255&&/^.+\.zip$/i.test(value)&&value===value.trim()&&!/[\\/:*?"<>|\x00-\x1f\x7f]/.test(value);
+function validateProofs(snapshot,record) {
+  if (!record || typeof record!=='object' || Array.isArray(record)) throw new Error('客户数据与确认版本不一致，未保存。');
+  if (record.proofs===undefined) {
+    if (Array.isArray(snapshot.customerProducts)&&snapshot.customerProducts.length) throw new Error('客户确认缺少全部产品效果图，未保存。');
+    return null;
+  }
+  const items=snapshot.customerProducts,proofs=record.proofs;
+  if (!Array.isArray(items)||!items.length||items.length>50||!Array.isArray(proofs)||proofs.length!==items.length||record.productCount!==items.length) {
+    throw new Error('客户产品数量与确认效果图不一致，未保存。');
+  }
+  const itemIds=new Set(),proofIds=new Set();
+  for (const item of items) {
+    if (!item||!validProductItemId(item.id)||itemIds.has(item.id)||typeof item.productId!=='string'||!item.productId) throw new Error('客户产品清单无效，未保存。');
+    itemIds.add(item.id);
+  }
+  return proofs.map(proof=>{
+    const item=items.find(value=>value.id===proof?.id);
+    if (!item||proofIds.has(proof.id)||proof.productId!==item.productId||!validThumbnail(proof.thumbnail)||
+        !['productName','sku','viewLabel'].every(name=>typeof proof[name]==='string'&&proof[name].length<=1000)) {
+      throw new Error('客户产品效果图与确认产品不一致，未保存。');
+    }
+    proofIds.add(proof.id);
+    return {id:proof.id,productId:proof.productId,productName:proof.productName,sku:proof.sku,viewLabel:proof.viewLabel,thumbnail:proof.thumbnail};
+  });
+}
+
+function validatePltFiles(files,proofs) {
+  if (!Array.isArray(files)||!files.length||files.length>50||proofs&&files.length!==proofs.length) throw new Error('确认产品与 PLT 文件数量不一致。');
+  const ids=new Set(),names=new Set();
+  return files.map(file=>{
+    const production=validatePlt(file),name=production.filename.normalize('NFC').toLowerCase();
+    const proof=proofs?.find(value=>value.id===file.productItemId);
+    if (!validProductItemId(file.productItemId)||ids.has(file.productItemId)||names.has(name)||
+        typeof file.productId!=='string'||!file.productId||typeof file.productName!=='string'||file.productName.length>1000||
+        proofs&&(!proof||proof.productId!==file.productId||proof.productName!==file.productName)) throw new Error('确认产品与 PLT 文件对应关系无效。');
+    ids.add(file.productItemId);names.add(name);
+    return {productItemId:file.productItemId,productId:file.productId,productName:file.productName,...production};
+  });
+}
+
+function confirmationArchive(snapshot,record,{plt,plts}) {
+  const proofs=validateProofs(snapshot,record);
+  if (plts===undefined) {
+    if (proofs) throw new Error('客户确认缺少全部产品 PLT 文件，未保存。');
+    return {file:validatePlt(plt),proofs};
+  }
+  if (!proofs) throw new Error('多产品 PLT 缺少对应的客户效果图。');
+  const files=validatePltFiles(plts,proofs);
+  if (files.length===1) return {file:validatePlt(files[0]),proofs};
+  const stem=String(snapshot.logoExportName||snapshot.customerName||snapshot.orderNo||'客户订单').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_').trim().slice(0,180)||'客户订单';
+  return {file:{filename:stem+'_全部产品PLT.zip',files},proofs};
+}
+
 function transactionResult(transaction, result) {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => { try { resolve(result()); } catch (error) { reject(error); } };
@@ -121,22 +176,30 @@ export function createCustomerRecordStore(databasePromise) {
     return result;
   }
 
-  async function commit(projectSnapshot, record, {isCurrent = () => true, plt} = {}) {
-    const snapshot = clone(projectSnapshot), file = validatePlt(plt);
+  async function commit(projectSnapshot, record, {isCurrent = () => true, plt, plts} = {}) {
+    const snapshot = clone(projectSnapshot);
     const metadata = clone(record);
     if (metadata && typeof metadata === 'object') { delete metadata.text; delete metadata.pltText; delete metadata.plt; }
+    const {file,proofs}=confirmationArchive(snapshot,metadata,{plt,plts});
     const row = {...metadata, hasPlt: true, pltFilename: file.filename};
+    if (proofs) {row.proofs=proofs;row.productCount=proofs.length;row.thumbnail=proofs[0].thumbnail;}
     validatePair(snapshot, row);
+    if (typeof isCurrent !== 'function') throw new Error('客户确认当前版本检查无效。');
     const database = await databasePromise;
-    if (!isCurrent()) throw new Error('订单已切换或内容已变化，请重新记录客户确认。');
+    const stale = () => new Error('订单已切换或内容已变化，请重新记录客户确认。');
+    if (!isCurrent()) throw stale();
     const transaction = database.transaction(['projects', 'settings'], 'readwrite');
+    let guardError;
     const result = transactionResult(transaction, () => clone(row));
+    const guard = () => {
+      try { if (!isCurrent()) throw stale(); } catch (error) { guardError = error; transaction.abort(); }
+    };
     try {
-      transaction.objectStore('projects').put(snapshot);
+      transaction.objectStore('projects').put(snapshot).onsuccess = guard;
       const settings = transaction.objectStore('settings');
-      settings.put(entry(row));
-      settings.put({id: pltPrefix + row.id, kind: pltKind, recordId: row.id, filename: file.filename, text: file.text});
-      settings.put({id: 'lastProject', value: snapshot.id});
+      settings.put(entry(row)).onsuccess = guard;
+      settings.put({id: pltPrefix + row.id, kind: pltKind, recordId: row.id, ...file}).onsuccess = guard;
+      settings.put({id: 'lastProject', value: snapshot.id}).onsuccess = guard;
     } catch (error) {
       transaction.abort();
       // Let the transaction handlers reject the returned promise as well, but
@@ -144,21 +207,30 @@ export function createCustomerRecordStore(databasePromise) {
       await result.catch(() => {});
       throw error;
     }
-    return result;
+    return result.catch(error => {throw guardError || error;});
   }
 
   async function getPlt(recordId) {
     if (typeof recordId !== 'string' || !recordId) throw new Error('客户确认记录无效。');
     const database = await databasePromise;
     const transaction = database.transaction('settings', 'readonly');
-    let saved;
+    let saved,metadata;
     const result = transactionResult(transaction, () => saved);
     const request = transaction.objectStore('settings').get(pltPrefix + recordId);
     request.onsuccess = () => { saved = request.result; };
+    const rowRequest=transaction.objectStore('settings').get(prefix+recordId);
+    rowRequest.onsuccess=()=>{metadata=rowRequest.result;};
     const file = await result;
     if (file === undefined) return null;
     if (file?.id !== pltPrefix + recordId || file.kind !== pltKind || file.recordId !== recordId) {
       throw new Error('确认版 PLT 文件与记录不一致，请检查本机数据。');
+    }
+    if (file.files!==undefined) {
+      if (!safeArchiveName(file.filename)||metadata?.kind!==kind||metadata.value?.id!==recordId||metadata.value?.hasPlt!==true||
+          metadata.value.pltFilename!==file.filename||!Array.isArray(metadata.value.proofs)||metadata.value.productCount!==metadata.value.proofs.length) {
+        throw new Error('确认版多产品 PLT 归档与客户记录不一致。');
+      }
+      return clone({filename:file.filename,files:validatePltFiles(file.files,metadata.value.proofs)});
     }
     return clone(validatePlt(file));
   }
@@ -181,6 +253,7 @@ export function createCustomerRecordStore(databasePromise) {
       const settings = transaction.objectStore('settings');
       settings.put(entry(row)).onsuccess = guard;
       settings.put({id: colorPrefix + row.id, kind: colorArtifactKind, recordId: row.id, projectId: row.projectId, revision: row.revision,
+        ...(row.customerProductId?{customerProductId:row.customerProductId}:{}),
         recordedAt: row.recordedAt, fileCount: row.fileCount, name: file.name, blob: file.blob, snapshot}).onsuccess = guard;
       if (production) settings.put({id:pltPrefix+row.id,kind:pltKind,recordId:row.id,...production}).onsuccess=guard;
       else settings.delete(pltPrefix+row.id).onsuccess=guard;
@@ -202,9 +275,10 @@ export function createCustomerRecordStore(databasePromise) {
     if (file?.id !== colorPrefix+recordId || file.kind !== colorArtifactKind || file.recordId !== recordId || values.metadata?.kind !== colorKind ||
         values.metadata?.id !== prefix+recordId || row?.id !== recordId || row.recordType !== colorKind || !row.hasColorLogo ||
         row.projectId !== file.projectId || row.revision !== file.revision || row.recordedAt !== file.recordedAt || row.fileCount !== file.fileCount) throw new Error('彩色LOGO文件与记录不一致，请检查本机数据。');
+    if (row.customerProductId!==file.customerProductId) throw new Error('彩色LOGO文件与客户产品不一致，请检查本机数据。');
     // The same validation is used on read so corrupted local data cannot be
     // downloaded under an unrelated customer record or unsafe filename.
-    const expected = buildColorLogoRecord({id:row.projectId,revision:row.revision},undefined,{at:row.recordedAt,filename:row.filename,fileCount:row.fileCount});
+    const expected = buildColorLogoRecord({id:row.projectId,revision:row.revision,activeCustomerProductId:row.customerProductId},undefined,{at:row.recordedAt,filename:row.filename,fileCount:row.fileCount});
     if (expected.id !== recordId) throw new Error('彩色LOGO文件与项目版本不一致，请检查本机数据。');
     return validateColorArtifact(file,row);
   }
@@ -215,10 +289,11 @@ export function createCustomerRecordStore(databasePromise) {
     const rows = (await list()).filter(row => row.recordType === colorKind && needs(row));
     if (!rows.length) return 0;
     const matches = (file,row) => file?.id === colorPrefix+row.id && file.kind === colorArtifactKind && file.recordId === row.id &&
-      file.projectId === row.projectId && file.revision === row.revision && file.recordedAt === row.recordedAt && file.fileCount === row.fileCount && file.name === row.filename;
+      file.projectId === row.projectId && file.revision === row.revision && file.recordedAt === row.recordedAt && file.fileCount === row.fileCount && file.name === row.filename && file.customerProductId===row.customerProductId;
     const version = (current,original) => current?.id === original.id && current.recordType === colorKind && current.projectId === original.projectId &&
       current.revision === original.revision && current.recordedAt === original.recordedAt && current.filename === original.filename && current.fileCount === original.fileCount;
-    const snapshotMatches = (snapshot,row) => snapshot?.id === row.projectId && snapshot.revision === row.revision && Number.isSafeInteger(snapshot.revision) && snapshot.revision > 0;
+    const snapshotMatches = (snapshot,row) => snapshot?.id === row.projectId && snapshot.revision === row.revision && Number.isSafeInteger(snapshot.revision) && snapshot.revision > 0 &&
+      (!row.customerProductId||snapshot.activeCustomerProductId===row.customerProductId);
     const projectVersions = new Map();
     for (const project of Array.isArray(projects) ? projects : []) if (project?.id && Number.isSafeInteger(project.revision)) projectVersions.set(JSON.stringify([project.id,project.revision]),clone(project));
     const database = await databasePromise, saved = new Map(), read = database.transaction('settings','readonly'), readResult = transactionResult(read, () => saved);
@@ -230,7 +305,7 @@ export function createCustomerRecordStore(databasePromise) {
       try {
         const artifact=saved.get(original.id);
         if (!matches(artifact,original)) continue;
-        const expected=buildColorLogoRecord({id:original.projectId,revision:original.revision},undefined,{at:original.recordedAt,filename:original.filename,fileCount:original.fileCount});
+        const expected=buildColorLogoRecord({id:original.projectId,revision:original.revision,activeCustomerProductId:original.customerProductId},undefined,{at:original.recordedAt,filename:original.filename,fileCount:original.fileCount});
         if (expected.id!==original.id) continue;
         // A frozen artifact wins even when the live draft has advanced. A
         // legacy artifact may use only an exactly matching project version.

@@ -13,7 +13,7 @@ import {toEditableSVG} from '../web/original-svg.js';
 import {compareLogoColors} from '../web/logo-color-fidelity.js';
 
 const source=await readFile(new URL('../web/app.js',import.meta.url),'utf8');
-const html=await readFile(new URL('../web/index.html',import.meta.url),'utf8');
+const html=await readFile(new URL('../web/workbench.html',import.meta.url),'utf8');
 function appFunction(name){
   const start=new RegExp(`^(?:async )?function ${name}\\(`,'m').exec(source);assert.ok(start,`missing actual app function ${name}`);
   const tail=source.slice(start.index),next=/\n(?:(?:async )?function |canvas\.addEventListener\()/g;next.lastIndex=1;

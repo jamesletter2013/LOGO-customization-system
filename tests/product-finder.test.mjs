@@ -23,7 +23,7 @@ const plain=value=>JSON.parse(JSON.stringify(value));
 const decodedImage=url=>JSON.parse(Buffer.from(url.split(',')[1],'base64').toString());
 
 function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceivePaste=()=>true}={}){
-  const controls=new Map(),calls=[],errors=[],selected=[],stored=new Set();
+  const controls=new Map(),calls=[],errors=[],selected=[],stored=new Set(),queries=[],rankings=[];
   const state={projectId:'order-1',busy:false};
   const hooks={
     read:async upload=>`query:${upload.name}`,
@@ -41,7 +41,7 @@ function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceiv
   let dialog,document;
   function element(tag){
     const classes=new Set();
-    const el={tagName:tag.toUpperCase(),id:'',value:'',hidden:false,disabled:false,open:false,textContent:'',children:[],listeners:new Map(),dataset:{},width:640,height:480,parentElement:null,hovered:false,focusCalls:0,showCalls:0,modalCalls:0,
+    const el={tagName:tag.toUpperCase(),id:'',value:'',hidden:false,disabled:false,open:false,textContent:'',children:[],listeners:new Map(),dataset:{},width:640,height:480,parentElement:null,hovered:false,focusCalls:0,showCalls:0,modalCalls:0,scrollCalls:0,
       classList:{toggle(name,force){const add=force??!this.contains(name);if(add)classes.add(name);else classes.delete(name);return add;},add(name){classes.add(name);},remove(name){classes.delete(name);},contains(name){return classes.has(name)||(el.className||'').split(/\s+/).includes(name);}},
       style:{setProperty(name,value){this[name]=value;},removeProperty(name){delete this[name];}},
       append(...children){for(const child of children){child.parentElement=this;this.children.push(child);}},
@@ -49,6 +49,7 @@ function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceiv
       addEventListener(type,handler){if(!this.listeners.has(type))this.listeners.set(type,[]);this.listeners.get(type).push(handler);},
       removeEventListener(type,handler){this.listeners.set(type,(this.listeners.get(type)||[]).filter(item=>item!==handler));},
       setAttribute(name,value){this[name]=String(value);},getAttribute(name){return this[name]??null;},removeAttribute(name){delete this[name];},
+      scrollIntoView(options){this.scrollCalls++;this.scrollOptions=options;},
       focus(){this.focused=true;this.focusCalls++;if(document)document.activeElement=this;this.dispatch('focus');},blur(){if(document?.activeElement===this)document.activeElement=document.body;this.dispatch('blur');},setPointerCapture(){},
       contains(node){return node===this||this.children.some(child=>child.contains(node));},
       matches(selector){return selector.split(',').some(part=>{const s=part.trim();if(s===':hover')return this.hovered;if(s===':focus')return document?.activeElement===this;if(s===':focus-within')return this.contains(document?.activeElement);if(s.startsWith('#'))return this.id===s.slice(1);if(s.startsWith('.'))return this.classList.contains(s.slice(1));const attribute=/^([a-z]+)\[([a-z-]+)\]$/i.exec(s);if(attribute)return this.tagName===attribute[1].toUpperCase()&&!!this[attribute[2]];return this.tagName===s.toUpperCase();});},
@@ -67,7 +68,7 @@ function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceiv
       toDataURL(type,quality){return`data:${type};base64,`+Buffer.from(JSON.stringify({width:this.width,height:this.height,draw:this.draw,quality})).toString('base64');},
     };
     Object.defineProperty(el,'innerHTML',{set(html){
-      for(const match of html.matchAll(/<([a-z]+)\b([^>]*\bid="([^"]+)"[^>]*)>/g)){
+      for(const match of html.matchAll(/<([a-z][a-z0-9]*)\b([^>]*\bid="([^"]+)"[^>]*)>/g)){
         const child=element(match[1]);child.id=match[3];child.disabled=/\bdisabled\b/.test(match[2]);child.hidden=/\bhidden\b/.test(match[2]);child.className=/\bclass="([^"]*)"/.exec(match[2])?.[1]||'';controls.set(child.id,child);this.append(child);
       }
     }});
@@ -97,7 +98,7 @@ function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceiv
   const context=vm.createContext({document,window,requestAnimationFrame:fn=>setImmediate(fn),cancelAnimationFrame:clearImmediate,setTimeout,clearTimeout,crypto:webcrypto,TextEncoder,AbortController,DOMException,
     btoa:binary=>Buffer.from(binary,'binary').toString('base64'),
     atob:encoded=>Buffer.from(encoded,'base64').toString('binary'),
-    catalogueReferences,rankProductMatches,normalizeProductCrop,decodeSkuIndex,skuPixels,skuContentCrop,rankSkuMatches,skuQuerySummary,skuMatchLabel,skuSearchStatus,detectSkuFrame,detectSkuSubject,refineSkuSubject,subjectDescriptor,proposeProductRegions,applyProductPhotoPreferences,PREFERRED_PRODUCT_PHOTO_LABEL,appendProductSearchExamples,extendSkuSearchIndex,PRODUCT_SEARCH_EXAMPLES,appendProductSearchRegions,extendRegionSkuIndex,extendRegionDetailIndex,resolveProductSearchRegions,PRODUCT_SEARCH_REGIONS});
+    catalogueReferences,rankProductMatches,normalizeProductCrop,decodeSkuIndex,skuPixels,skuContentCrop,rankSkuMatches:(...args)=>{queries.push(args[2]);return rankSkuMatches(...args);},skuQuerySummary,skuMatchLabel,skuSearchStatus,detectSkuFrame,detectSkuSubject,refineSkuSubject,subjectDescriptor,proposeProductRegions,applyProductPhotoPreferences:(...args)=>{const result=applyProductPhotoPreferences(...args);rankings.push(plain(result));return result;},PREFERRED_PRODUCT_PHOTO_LABEL,appendProductSearchExamples,extendSkuSearchIndex,PRODUCT_SEARCH_EXAMPLES,appendProductSearchRegions,extendRegionSkuIndex,extendRegionDetailIndex,resolveProductSearchRegions,PRODUCT_SEARCH_REGIONS});
   vm.runInContext(source,context,{filename:'actual-product-finder.js'});
   const finder=context.createProductFinder({anchor,getProducts:()=>products,getState:()=>state,canReceivePaste,
     readImage:async(upload,maxSize)=>{calls.push({kind:'read',file:upload,maxSize});return hooks.read(upload,maxSize);},
@@ -117,18 +118,20 @@ function fixture({products=[product('bowl'),product('spoon')],sku=null,canReceiv
     },
   });
   const $=id=>controls.get(id),click=id=>$(id).click();
-  const upload=upload=>{const files=Array.isArray(upload)?upload:[upload];$('finderInput').onchange({target:{files,value:files[0]?.name||''}});};
+  const upload=upload=>{const files=Array.isArray(upload)?upload:[upload];return $('finderInput').onchange({target:{files,value:files[0]?.name||''}});};
   const paste=upload=>dialog.dispatch('paste',{clipboardData:{items:[{kind:'file',getAsFile:()=>upload}],files:[upload]}});
   const pointer=(type,x,y)=>{const canvas=$('finderSource'),r=canvas.getBoundingClientRect();return canvas.dispatch(type,{clientX:r.left+x/canvas.width*r.width,clientY:r.top+y/canvas.height*r.height});};
   const quickPaste=(upload,values={})=>document.dispatch('paste',{clipboardData:{items:[{kind:'file',getAsFile:()=>upload}],files:[upload]},...values});
   const hover=(value=true)=>{anchor.hovered=value;anchor.dispatch(value?'pointerenter':'pointerleave');anchor.dispatch(value?'mouseenter':'mouseleave');};
   const resize=(width,height)=>{window.innerWidth=width;window.innerHeight=height;document.documentElement.clientWidth=width;document.documentElement.clientHeight=height;window.dispatch('resize');};
-  return{finder,$,click,upload,paste,pointer,quickPaste,hover,resize,document,window,anchor,searchRow,searchInput,outside,logoEntry,calls,errors,selected,state,hooks,stored,
-    get dialog(){return dialog;},cards:()=>$('finderResults').children,buttons:()=>$('finderResults').querySelectorAll('button'),
+  return{finder,$,click,upload,paste,pointer,quickPaste,hover,resize,document,window,anchor,searchRow,searchInput,outside,logoEntry,calls,errors,selected,state,hooks,stored,queries,rankings,
+    get dialog(){return dialog;},cards:()=>$('finderResults').querySelectorAll('.finder-card'),buttons:()=>$('finderResults').querySelectorAll('button'),
     search:()=>click('finderSearch'),ready:()=>until(()=>$('finderSearch').disabled===false),
   };
 }
 
+const querySummary=(f,index=-1)=>{const query=f.queries.at(index);return skuQuerySummary(query.queryText,query.queryFeatures);};
+const resultText=(f,index=-1)=>JSON.stringify(f.rankings.at(index));
 const textOf=element=>[element.textContent,...element.children.map(textOf)].join(' ');
 const batchRows=f=>f.$('finderQueue').children;
 const batchGroups=f=>f.$('finderResults').querySelectorAll('.finder-result-group');
@@ -136,6 +139,8 @@ const groupCards=group=>group.querySelectorAll('.finder-card');
 const crop=(f,x,y,width,height)=>{f.pointer('pointerdown',x,y);f.pointer('pointermove',x+width,y+height);f.pointer('pointerup',x+width,y+height);};
 async function regionBatch(f,entries=[{x:0,y:0,width:400,height:300},{x:500,y:400,width:400,height:300}]){
   f.finder.open();f.upload(file('two-products.png'));await f.ready();f.click('finderMulti');
+  // The upload has its own automatic search; subsequent assertions target the manually assembled batch.
+  f.setupCalls=f.calls.splice(0);f.queries.length=0;f.rankings.length=0;
   for(const entry of entries){
     crop(f,entry.x,entry.y,entry.width,entry.height);
     if(entry.features){f.$('finderFeatures').value=entry.features;f.$('finderFeatures').dispatch('input');}
@@ -158,11 +163,10 @@ function stackedCardPixels(f){
   };
 }
 
-test('upload and native matching only show candidates; an explicit candidate chooses its existing product ID',async()=>{
+test('upload automatically matches candidates; an explicit image chooses its existing product ID',async()=>{
   const f=fixture();f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.calls.find(call=>call.kind==='read').maxSize,2200);
-  assert.deepEqual(f.selected,[]);assert.equal(f.cards().length,0);
-  await f.search();assert.equal(f.cards().length,2);assert.deepEqual(f.selected,[]);
+  assert.deepEqual(f.selected,[]);assert.equal(f.cards().length,2);assert.deepEqual(f.selected,[]);
   assert.deepEqual(f.cards().map(card=>card.dataset.productId),['bowl','spoon']);
   assert.equal(f.calls.find(call=>call.kind==='connect').options.forProductSearch,true);
   assert.equal(f.calls.find(call=>call.kind==='connect').options.signal.aborted,false);
@@ -175,12 +179,12 @@ test('upload and native matching only show candidates; an explicit candidate cho
 test('matching an explicitly associated bowl reference shows and chooses the user-preferred blank photo',async()=>{
   const group=PRODUCT_PHOTO_PREFERENCES[0],related=group.relatedProductIds[0],preferred=group.preferredProductId;
   const products=[product(related,{name:'W0096-17.7螺纹1',sku:''}),product(preferred,{name:'_MG_2915',sku:''}),product('unrelated-white-bowl',{name:'白色18寸碗',sku:''})];
-  const f=fixture({products});f.finder.open();f.upload(file());await f.ready();await f.search();
+  const f=fixture({products});f.finder.open();f.upload(file());await f.ready();
   assert.deepEqual(f.cards().map(card=>card.dataset.productId),[preferred,'unrelated-white-bowl']);
-  assert.match(textOf(f.cards()[0]),/_MG_2915/);
-  assert.match(textOf(f.cards()[0]),/常用底图，款式待核对/);
-  assert.match(textOf(f.cards()[0]),/检索关联：W0096-17.7螺纹1/);
-  assert.doesNotMatch(textOf(f.cards()[0]),/规格匹配/);
+  assert.match(resultText(f),/_MG_2915/);
+  assert.match(resultText(f),/常用底图，款式待核对/);
+  assert.match(resultText(f),/检索关联：W0096-17.7螺纹1/);
+  assert.doesNotMatch(resultText(f),/规格匹配/);
   assert.deepEqual(f.selected,[],'a photo preference never selects a product automatically');
   await f.buttons()[0].click();assert.deepEqual(f.selected,[preferred]);
   assert.deepEqual(f.errors,[]);
@@ -192,12 +196,12 @@ test('retrieval-only scene references participate in native search but the actua
   for(const ref of refs)f.stored.add(ref.searchId);
   f.hooks.connect=async()=>({session:'scene-example-session',capabilities:['product-image-search','product-image-cache']});
   f.hooks.match=async(image,ids)=>({matches:ids.map(id=>({id,distance:id===PRODUCT_SEARCH_EXAMPLES[0].searchId?0:30})),missing:[]});
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.ok(f.calls.find(call=>call.kind==='match').ids.includes(PRODUCT_SEARCH_EXAMPLES[0].searchId));
   assert.equal(f.cards().length,1);assert.equal(f.cards()[0].dataset.productId,products[0].id);
-  assert.equal(f.cards()[0].children[0].src,products[0].thumbnail);
-  assert.match(textOf(f.cards()[0]),/常用底图，款式待核对/);
-  assert.match(textOf(f.cards()[0]),/人物端碗1/);assert.deepEqual(f.selected,[]);
+  assert.equal(f.cards()[0].children[0].src,products[0].image);
+  assert.match(resultText(f),/常用底图，款式待核对/);
+  assert.match(resultText(f),/人物端碗1/);assert.deepEqual(f.selected,[]);
   await f.buttons()[0].click();assert.deepEqual(f.selected,[products[0].id]);assert.deepEqual(f.errors,[]);
 });
 
@@ -218,18 +222,18 @@ test('a collage panel searches independently but displays and selects its origin
   const f=fixture({products});for(const ref of refs)f.stored.add(ref.searchId);
   f.hooks.connect=async()=>({session:'collage-session',capabilities:['product-image-search','product-image-cache']});
   f.hooks.match=async(image,ids)=>({matches:ids.map(id=>({id,distance:id===panel.searchId?0:30})),missing:[]});
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.ok(f.calls.find(call=>call.kind==='match').ids.includes(panel.searchId));
-  assert.equal(f.cards().length,1);assert.equal(f.cards()[0].children[0].src,products[0].thumbnail);
-  assert.match(textOf(f.cards()[0]),/6238/);assert.match(textOf(f.cards()[0]),/原图独立视角/);
+  assert.equal(f.cards().length,1);assert.equal(f.cards()[0].children[0].src,products[0].image);
+  assert.match(resultText(f),/6238/);assert.match(resultText(f),/原图独立视角/);
   assert.deepEqual(f.selected,[]);await f.buttons()[0].click();assert.deepEqual(f.selected,[target]);
   assert.deepEqual(f.errors,[]);
 });
 
 test('closing or cancelling during a late native match discards its results and aborts its request',async()=>{
   for(const cancel of [f=>f.finder.close(),f=>f.dialog.dispatch('cancel')]){
-    const f=fixture(),gate=deferred(),entered=deferred();f.finder.open();f.upload(file());await f.ready();
-    f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};const pending=f.search(),ids=await entered.promise;
+    const f=fixture(),gate=deferred(),entered=deferred();
+    f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};f.finder.open();const pending=f.upload(file()),ids=await entered.promise;
     const native=f.calls.find(call=>call.kind==='match');cancel(f);assert.equal(native.options.signal.aborted,true);
     gate.resolve({matches:ids.map(id=>({id,distance:0})),missing:[]});await pending;
     assert.equal(f.dialog.open,false);assert.equal(f.cards().length,0);assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
@@ -238,19 +242,22 @@ test('closing or cancelling during a late native match discards its results and 
 
 test('a newer pasted image wins over a late image read and a late native match',async()=>{
   const f=fixture(),imageGate=deferred();f.finder.open();f.hooks.read=upload=>upload.name==='slow.png'?imageGate.promise:Promise.resolve(`query:${upload.name}`);
-  f.upload(file('slow.png'));f.paste(file('fresh.png'));await f.ready();imageGate.resolve('query:slow.png');await tick();
+  const slow=f.upload(file('slow.png'));f.paste(file('fresh.png'));await f.ready();imageGate.resolve('query:slow.png');await slow;
+  assert.equal(f.calls.filter(call=>call.kind==='match').length,1);
+  assert.equal(decodedImage(f.calls.find(call=>call.kind==='match').image).draw.key,'query:fresh.png');
   const matchGate=deferred(),entered=deferred();f.hooks.match=(image,ids)=>{entered.resolve(ids);return matchGate.promise;};
-  const pending=f.search(),ids=await entered.promise;assert.equal(decodedImage(f.calls.find(call=>call.kind==='match').image).draw.key,'query:fresh.png');
-  const native=f.calls.find(call=>call.kind==='match');f.paste(file('newest.png'));await f.ready();
+  const pending=f.search(),ids=await entered.promise,native=f.calls.filter(call=>call.kind==='match').at(-1);
+  f.hooks.match=async(image,ids)=>({matches:ids.map(id=>({id,distance:0})),missing:[]});f.paste(file('newest.png'));await f.ready();
+  const newCards=f.cards();assert.equal(newCards.length,2);
   matchGate.resolve({matches:ids.map(id=>({id,distance:0})),missing:[]});await pending;
-  assert.equal(native.options.signal.aborted,true);assert.equal(f.cards().length,0);assert.match(f.$('finderStatus').textContent,/图片已就绪/);assert.deepEqual(f.selected,[]);
-  f.hooks.match=async(image,ids)=>({matches:ids.map(id=>({id,distance:0})),missing:[]});await f.search();
-  assert.equal(decodedImage(f.calls.filter(call=>call.kind==='match').at(-1).image).draw.key,'query:newest.png');assert.equal(f.cards().length,2);
+  assert.equal(native.options.signal.aborted,true);assert.deepEqual(f.cards(),newCards);assert.deepEqual(f.selected,[]);
+  assert.equal(decodedImage(f.calls.filter(call=>call.kind==='match').at(-1).image).draw.key,'query:newest.png');
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,3,'one automatic search per replacement and one explicit retry');
 });
 
 test('changing the crop cancels old results and the next search sends only the selected product region',async()=>{
-  const f=fixture(),gate=deferred(),entered=deferred();f.finder.open();f.upload(file());await f.ready();
-  f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};const pending=f.search(),ids=await entered.promise;
+  const f=fixture(),gate=deferred(),entered=deferred();
+  f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};f.finder.open();const pending=f.upload(file()),ids=await entered.promise;
   const native=f.calls.find(call=>call.kind==='match');f.pointer('pointerdown',100,200);f.pointer('pointermove',500,600);f.pointer('pointerup',500,600);
   assert.equal(native.options.signal.aborted,true);gate.resolve({matches:ids.map(id=>({id,distance:0})),missing:[]});await pending;
   assert.equal(f.cards().length,0);assert.match(f.$('finderStatus').textContent,/范围已更新/);assert.deepEqual(f.selected,[]);
@@ -263,15 +270,15 @@ test('changing the crop cancels old results and the next search sends only the s
 });
 
 test('closing and reopening invalidates a pending health response before indexing or matching',async()=>{
-  const f=fixture(),gate=deferred();f.finder.open();f.upload(file());await f.ready();f.hooks.connect=()=>gate.promise;
-  const pending=f.search();assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);f.finder.close();f.finder.open();
+  const f=fixture(),gate=deferred();f.hooks.connect=()=>gate.promise;f.finder.open();const pending=f.upload(file());await until(()=>f.calls.some(call=>call.kind==='connect'));
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);f.finder.close();f.finder.open();
   gate.resolve({session:'late-health'});await pending;
   assert.equal(f.calls.filter(call=>call.kind==='index'||call.kind==='match').length,0);assert.equal(f.cards().length,0);
   assert.equal(f.$('finderStatus').textContent,'','late health must not replace the reopened panel’s empty status');assert.equal(f.$('finderSearch').disabled,true);
 });
 
 test('a stable helper session reuses its index and a changed session indexes every prepared reference again',async()=>{
-  const f=fixture();f.finder.open();f.upload(file());await f.ready();await f.search();
+  const f=fixture();f.finder.open();f.upload(file());await f.ready();
   const first=f.calls.find(call=>call.kind==='index').refs;assert.equal(f.calls.filter(call=>call.kind==='index').length,1);
   await f.search();assert.equal(f.calls.filter(call=>call.kind==='index').length,1,'unchanged session must not rebuild its complete index');
   f.hooks.connect=async()=>({session:'helper-session-2'});await f.search();
@@ -282,13 +289,13 @@ test('a stable helper session reuses its index and a changed session indexes eve
 
 test('one failed reference image leaves useful candidates and explicitly reports incomplete results',async()=>{
   const f=fixture();f.hooks.load=async url=>{if(url.includes('spoon'))throw new Error('missing reference');return{naturalWidth:1000,naturalHeight:800,key:url};};
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.cards().length,1);assert.equal(f.cards()[0].dataset.productId,'bowl');assert.match(f.$('finderStatus').textContent,/1 张加载失败，结果可能不完整/);
   assert.equal(f.calls.find(call=>call.kind==='index').refs.length,1);assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
 });
 
 test('candidate buttons reject a different project and busy state without selecting an old result',async()=>{
-  const f=fixture();f.finder.open();f.upload(file());await f.ready();await f.search();
+  const f=fixture();f.finder.open();f.upload(file());await f.ready();
   f.state.projectId='order-2';await f.buttons()[0].click();assert.deepEqual(f.selected,[]);assert.equal(f.dialog.open,true);assert.match(f.$('finderStatus').textContent,/订单已切换/);
   f.state.projectId='order-1';f.state.busy=true;await f.buttons()[0].click();assert.deepEqual(f.selected,[]);assert.equal(f.dialog.open,true);
   f.state.busy=false;await f.buttons()[0].click();assert.deepEqual(f.selected,['bowl']);assert.equal(f.dialog.open,false);
@@ -296,14 +303,14 @@ test('candidate buttons reject a different project and busy state without select
 
 test('native missing references are reindexed once and retried without silently choosing a result',async()=>{
   const f=fixture();let attempt=0;f.hooks.match=async(image,ids)=>++attempt===1?{matches:[],missing:[ids[0]]}:{matches:ids.map(id=>({id,distance:0})),missing:[]};
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.calls.filter(call=>call.kind==='match').length,2);assert.equal(f.calls.filter(call=>call.kind==='index').length,2);
   assert.deepEqual(f.calls.filter(call=>call.kind==='index')[1].refs.map(ref=>ref.id),[f.calls.find(call=>call.kind==='match').ids[0]]);
   assert.equal(f.cards().length,2);assert.deepEqual(f.selected,[]);
 });
 
 test('choosing a product freezes cancellation and duplicate selection until the host finishes',async()=>{
-  const f=fixture(),gate=deferred();f.finder.open();f.upload(file());await f.ready();await f.search();f.hooks.select=()=>gate.promise;
+  const f=fixture(),gate=deferred();f.finder.open();f.upload(file());await f.ready();f.hooks.select=()=>gate.promise;
   const pending=f.buttons()[0].click();assert.deepEqual(f.selected,['bowl']);assert.equal(f.$('finderClose').disabled,true);assert.equal(f.$('finderChoose').disabled,true);
   assert.equal(f.dialog.dispatch('cancel').defaultPrevented,true);f.finder.close();assert.equal(f.dialog.open,true);await f.buttons()[1].click();assert.deepEqual(f.selected,['bowl']);
   gate.resolve();await pending;assert.equal(f.dialog.open,false);assert.deepEqual(f.errors,[]);
@@ -318,20 +325,21 @@ const referenceLoads=f=>f.calls.filter(call=>call.kind==='load'&&!call.url.start
 test('declared byte identities index original photos once, then use persisted cache without decoding or fetching references',async()=>{
   const searchId=await rawHash(rawPNG),products=[product('raw',{searchId,catalogEntryKind:'reference-photo',sourceFile:'盘/客户底图.png'})];
   const f=fixture({products});f.hooks.connect=async()=>cachedHealth();f.hooks.fetch=async()=>rawResponse(rawPNG);
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.calls.filter(call=>call.kind==='fetch').length,1);assert.equal(referenceLoads(f).length,0);
   const payload=f.calls.find(call=>call.kind==='index').refs[0];
   assert.deepEqual(payload,{id:searchId,image:'data:image/png;base64,'+rawPNG.toString('base64')},'the declared raw bytes must never be decoded/reencoded on the browser');
-  assert.match(f.$('finderStatus').textContent,/1 个可选条目、1 张参考图/);
-  const details=f.cards()[0].children[1].children[1],view=f.cards()[0].children[1].children[2];
-  assert.match(details.textContent,/参考照片/);assert.match(details.title,/盘\/客户底图.png/);assert.match(view.textContent,/盘\/客户底图.png/);
+  assert.equal(f.$('finderStatus').textContent,'');
+  assert.equal(f.rankings.at(-1)[0].catalogEntryKind,'reference-photo');
+  assert.match(f.cards()[0].title,/盘\/客户底图.png/);assert.match(f.cards()[0].getAttribute('aria-label'),/盘\/客户底图.png/);
+  assert.equal(f.cards()[0].children.length,1);assert.equal(textOf(f.cards()[0]).trim(),'');
   await f.search();f.hooks.connect=async()=>cachedHealth('restarted-helper');await f.search();
   assert.equal(f.calls.filter(call=>call.kind==='index').length,1);
   assert.equal(f.calls.filter(call=>call.kind==='fetch').length,1);
   assert.equal(referenceLoads(f).length,0);
   assert.equal(f.calls.filter(call=>call.kind==='available').length,3,'availability is checked anew even after the native helper session changes');
   const next=fixture({products});next.hooks.connect=async()=>cachedHealth('another-page');next.stored.add(searchId);
-  next.finder.open();next.upload(file());await next.ready();await next.search();
+  next.finder.open();next.upload(file());await next.ready();
   assert.equal(next.calls.filter(call=>call.kind==='fetch'||call.kind==='index').length,0,'persisted declared features also survive a new browser finder instance');
   assert.equal(referenceLoads(next).length,0);assert.equal(next.cards().length,1);
 });
@@ -339,20 +347,20 @@ test('declared byte identities index original photos once, then use persisted ca
 test('more than 2000 cached references can be matched with no thumbnail work, while a 1.2 helper prompts an upgrade',async()=>{
   const products=Array.from({length:2001},(_,i)=>product(`photo-${i}`,{searchId:i.toString(16).padStart(64,'0'),catalogEntryKind:'photo'}));
   const f=fixture({products});f.hooks.connect=async()=>cachedHealth();for(const product of products)f.stored.add(product.searchId);
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.calls.find(call=>call.kind==='connect').options.forProductCache,true);
   assert.equal(f.calls.find(call=>call.kind==='available').ids.length,2001);
   assert.equal(f.calls.find(call=>call.kind==='match').ids.length,2001);
   assert.equal(f.calls.filter(call=>call.kind==='fetch'||call.kind==='index').length,0);assert.equal(referenceLoads(f).length,0);
-  assert.match(f.$('finderLibrary').textContent,/2001 个可选条目/);assert.equal(f.cards().filter(card=>card.tagName==='ARTICLE').length,5);
-  const old=fixture({products});old.finder.open();old.upload(file());await old.ready();await old.search();
+  assert.match(f.$('finderLibrary').textContent,/2001 个可选条目/);assert.equal(f.cards().filter(card=>card.tagName==='BUTTON').length,5);
+  const old=fixture({products});old.finder.open();old.upload(file());await old.ready();
   assert.match(old.$('finderStatus').textContent,/1\.3\.0/);assert.equal(old.$('finderHelper').hidden,false);
   assert.equal(old.calls.filter(call=>['fetch','index','match'].includes(call.kind)).length,0);assert.equal(referenceLoads(old).length,0);
 });
 
 test('dynamic source identities outlive the 256-image LRU and require zero reference decoding on repeated cached queries',async()=>{
   const f=fixture({products:Array.from({length:270},(_,i)=>product(`dynamic-${i}`))});f.hooks.connect=async()=>cachedHealth();
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(referenceLoads(f).length,270);const firstIndexes=f.calls.filter(call=>call.kind==='index').length;
   await f.search();f.hooks.connect=async()=>cachedHealth('restarted');await f.search();
   assert.equal(referenceLoads(f).length,270,'evicted browser image data must not force decoding when native features are available');
@@ -363,7 +371,7 @@ test('dynamic source identities outlive the 256-image LRU and require zero refer
 
 test('custom template identities hash the actual generated JPEG bytes and remain reusable across helper sessions',async()=>{
   const f=fixture({products:[product('custom',{image:'data:image/png;base64,Y3VzdG9t',thumbnail:null})]});
-  f.hooks.connect=async()=>cachedHealth('before-restart');f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.hooks.connect=async()=>cachedHealth('before-restart');f.finder.open();f.upload(file());await f.ready();
   const asset=f.calls.find(call=>call.kind==='index').refs[0];
   assert.equal(asset.id,await rawHash(Buffer.from(asset.image.split(',')[1],'base64')));
   assert.notEqual(asset.id,await rawHash(Buffer.from(asset.image,'utf8')),'the transport prefix must not affect a native disk key');
@@ -376,7 +384,7 @@ test('an available-only reference evicted before matching is prepared with actua
   const searchId=await rawHash(rawPNG),f=fixture({products:[product('repair',{searchId})]});
   f.hooks.connect=async()=>cachedHealth();f.stored.add(searchId);f.hooks.fetch=async()=>rawResponse(rawPNG);
   let attempts=0;f.hooks.match=async(image,ids)=>++attempts===1?{matches:[],missing:ids}:{matches:ids.map(id=>({id,distance:0})),missing:[]};
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.calls.filter(call=>call.kind==='fetch').length,1);
   assert.equal(f.calls.filter(call=>call.kind==='index').length,1);
   assert.equal(f.calls.find(call=>call.kind==='index').refs[0].image,'data:image/png;base64,'+rawPNG.toString('base64'));
@@ -386,7 +394,7 @@ test('an available-only reference evicted before matching is prepared with actua
 test('a mismatched declared hash cannot enter the native index and a corrected response can be retried',async()=>{
   const searchId=await rawHash(rawPNG),f=fixture({products:[product('verify',{searchId})]});
   f.hooks.connect=async()=>cachedHealth();f.hooks.fetch=async()=>rawResponse(Buffer.concat([rawPNG,Buffer.from('changed')]));
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.match(f.$('finderStatus').textContent,/校验不一致/);assert.equal(f.calls.filter(call=>['index','match'].includes(call.kind)).length,0);assert.equal(f.cards().length,0);
   f.hooks.fetch=async()=>rawResponse(rawPNG);await f.search();assert.equal(f.calls.filter(call=>call.kind==='fetch').length,2);assert.equal(f.cards().length,1);
 });
@@ -396,7 +404,7 @@ test('late availability and raw-byte responses cannot index or render after canc
   for(const at of ['available','fetch']){
     const f=fixture({products:[product('late',{searchId})]}),gate=deferred(),entered=deferred();f.hooks.connect=async()=>cachedHealth();
     f.hooks[at]=async()=>{entered.resolve();return gate.promise;};
-    f.finder.open();f.upload(file());await f.ready();const pending=f.search();await entered.promise;
+    f.finder.open();const pending=f.upload(file());await entered.promise;
     const request=f.calls.find(call=>call.kind===at);f.finder.close();assert.equal(request.options.signal.aborted,true);
     gate.resolve(at==='available'?{indexed:[],missing:[searchId]}:rawResponse(rawPNG));await pending;
     assert.equal(f.calls.filter(call=>['index','match'].includes(call.kind)).length,0);assert.equal(f.cards().length,0);assert.deepEqual(f.errors,[]);
@@ -424,18 +432,20 @@ test('the floating panel stays below its search row when space permits and clamp
   assert.equal(f.dialog.modalCalls,0);assert.equal(f.finder.isOpen,true);
 });
 
-test('search image, result count and batch controls keep the popover frame and anchor position stable',async()=>{
+test('search expands the popover once while image, features and batch controls keep its frame stable',async()=>{
   const f=fixture({products:Array.from({length:12},(_,i)=>product('bowl-'+i))});
   f.anchor.rect={left:266,top:710,width:40,height:40};f.searchRow.rect={left:20,top:710,width:286,height:40};
   f.finder.open();
   const frame=()=>({left:f.dialog.style.left,top:f.dialog.style.top,width:f.dialog.style.width,height:f.dialog.style.height});
-  const initial=frame();assert.equal(initial.height,'620px');
-  f.dialog.rect={height:80};f.upload(file());await f.ready();assert.deepEqual(frame(),initial);
-  f.dialog.rect={height:1400};await f.search();assert.ok(f.cards().length>=5);assert.deepEqual(frame(),initial);
-  f.click('finderMulti');assert.equal(f.$('finderBatch').hidden,false);assert.deepEqual(frame(),initial);
-  f.click('finderZoom');assert.deepEqual(frame(),initial);
+  const initial=frame();assert.equal(initial.height,'340px');
+  f.dialog.rect={height:80};f.upload(file());await f.ready();const expanded=frame();
+  assert.equal(expanded.height,'620px');assert.equal(expanded.width,initial.width);assert.equal(expanded.left,initial.left);
+  f.dialog.rect={height:1400};await f.search();assert.ok(f.cards().length>=5);assert.deepEqual(frame(),expanded);
+  f.$('finderFeatures').value='白色 8英寸';f.$('finderFeatures').dispatch('input');assert.deepEqual(frame(),expanded);
+  f.click('finderMulti');assert.equal(f.$('finderBatch').hidden,false);assert.deepEqual(frame(),expanded);
+  f.click('finderZoom');assert.deepEqual(frame(),expanded);
   f.resize(400,300);const resized=frame();assert.ok(parseFloat(resized.height)<=276);
-  assert.notDeepEqual(resized,initial,'viewport changes may resize the frame');
+  assert.notDeepEqual(resized,expanded,'viewport changes may resize the frame');
   f.dialog.rect={height:30};f.click('finderMulti');assert.deepEqual(frame(),resized);
 });
 
@@ -457,7 +467,7 @@ test('closed-panel image paste opens the finder only for camera hover, camera fo
     const f=fixture();activate(f);const paste=f.quickPaste(file('quick-paste.png'));
     assert.equal(paste.defaultPrevented,true);assert.equal(paste.propagationStopped,true);assert.equal(f.finder.isOpen,true);await f.ready();
     assert.equal(f.calls.find(call=>call.kind==='read').file.name,'quick-paste.png');assert.equal(f.dialog.modalCalls,0);assert.deepEqual(f.selected,[]);
-    assert.equal(f.calls.some(call=>['connect','index','match'].includes(call.kind)),false,'paste prepares an image without committing a product or starting native work');
+    assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);assert.equal(f.calls.filter(call=>call.kind==='match').length,1);assert.equal(f.cards().length,2);
   }
 });
 
@@ -491,8 +501,8 @@ test('inactive camera, plain text, another modal and busy projects retain their 
 
 test('outside dismissal and document Escape abort late native results without selecting or reopening',async()=>{
   for(const dismiss of [f=>f.document.dispatch('pointerdown',{target:f.outside}),f=>f.document.dispatch('keydown',{key:'Escape',target:f.$('finderDrop')})]){
-    const f=fixture(),gate=deferred(),entered=deferred();f.finder.open();f.upload(file());await f.ready();
-    f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};const pending=f.search(),ids=await entered.promise;
+    const f=fixture(),gate=deferred(),entered=deferred();
+    f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};f.finder.open();const pending=f.upload(file()),ids=await entered.promise;
     const native=f.calls.find(call=>call.kind==='match');dismiss(f);assert.equal(native.options.signal.aborted,true);
     gate.resolve({matches:ids.map(id=>({id,distance:0})),missing:[]});await pending;
     assert.equal(f.finder.isOpen,false);assert.equal(f.cards().length,0);assert.deepEqual(f.selected,[]);assert.equal(f.anchor.getAttribute('aria-expanded'),'false');
@@ -500,7 +510,7 @@ test('outside dismissal and document Escape abort late native results without se
 });
 
 test('selecting from a nonmodal finder blocks background pointer, click and keyboard changes until the host finishes',async()=>{
-  const f=fixture(),gate=deferred();f.finder.open();f.upload(file());await f.ready();await f.search();f.hooks.select=()=>gate.promise;
+  const f=fixture(),gate=deferred();f.finder.open();f.upload(file());await f.ready();f.hooks.select=()=>gate.promise;
   const pending=f.buttons()[0].click();
   for(const [type,values] of [['pointerdown',{}],['click',{}],['keydown',{key:'Escape'}],['keydown',{key:'Delete'}]]){
     const event=f.document.dispatch(type,{target:f.outside,...values});assert.equal(event.defaultPrevented,true,type);assert.equal(event.propagationStopped,true,type);
@@ -509,14 +519,14 @@ test('selecting from a nonmodal finder blocks background pointer, click and keyb
   gate.resolve();await pending;assert.equal(f.finder.isOpen,false);assert.equal(f.anchor.getAttribute('aria-expanded'),'false');
 });
 
-test('SKU OCR and catalogue poster index rerank native candidates, expose evidence and never auto-select',async()=>{
+test('SKU OCR and catalogue poster index still rerank candidates while long evidence stays hidden',async()=>{
   const products=[product('green',{name:'9英寸果绿'}),product('red',{name:'7英寸红白'})];
   const entries=catalogueReferences(products).map(ref=>({...ref,text:ref.productName,rgb:Buffer.alloc(768,255).toString('base64'),width:750,height:750}));
   const f=fixture({products,sku:{text:'7英寸红白',index:{schema:'logo-studio-sku-search/1',entries}}});
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.deepEqual(f.cards().map(c=>c.dataset.productId),['red','green']);assert.deepEqual(f.selected,[]);
-  assert.match(f.$('finderEvidence').textContent,/红白.*7英寸/);assert.equal(f.$('finderEvidence').hidden,false);
-  assert.match(f.cards()[1].children[1].children.at(-1).textContent,/配色不同.*英寸不同/);
+  assert.match(querySummary(f),/红白.*7英寸/);assert.equal(f.$('finderEvidence').hidden,true);
+  assert.match(JSON.stringify(f.rankings.at(-1)[1].specConflicts),/配色不同.*英寸不同/);
   assert.equal(f.calls.filter(c=>c.kind==='sku-index').length,1);await f.search();
   assert.equal(f.calls.filter(c=>c.kind==='sku-index').length,1,'repeated queries reuse the loaded catalogue index');
 });
@@ -526,7 +536,7 @@ test('explicit tray features correct an OCR count, invalidate late results, and 
   const entries=catalogueReferences(products).map(ref=>({...ref,text:ref.productName,rgb:Buffer.alloc(768,255).toString('base64'),width:750,height:750}));
   const f=fixture({products,sku:{text:'五格不锈钢 高4cm',index:{schema:'logo-studio-sku-search/1',entries}}});
   f.finder.open();f.upload(file());await f.ready();f.$('finderFeatures').value='四格不锈钢';f.$('finderFeatures').dispatch('input');await f.search();
-  assert.equal(f.cards()[0].dataset.productId,'four');assert.match(f.$('finderEvidence').textContent,/4格/);assert.deepEqual(f.selected,[]);
+  assert.equal(f.cards()[0].dataset.productId,'four');assert.match(querySummary(f),/4格/);assert.deepEqual(f.selected,[]);
   const gate=deferred(),entered=deferred();f.hooks.match=async()=>{entered.resolve();return gate.promise;};const pending=f.search();await entered.promise;
   f.$('finderFeatures').value='五格';f.$('finderFeatures').dispatch('input');gate.resolve({matches:[],missing:[]});await pending;assert.equal(f.cards().length,0);
   f.upload(file('next.png'));await f.ready();assert.equal(f.$('finderFeatures').value,'');
@@ -536,7 +546,7 @@ test('SKU index or OCR failure keeps visual search usable and states which evide
   for(const kind of ['skuIndex','recognize']){
     const products=[product('red',{name:'7英寸红白'})],entries=catalogueReferences(products).map(ref=>({...ref,text:'7英寸红白',rgb:Buffer.alloc(768,255).toString('base64'),width:750,height:750}));
     const f=fixture({products,sku:{text:'7英寸红白',index:{schema:'logo-studio-sku-search/1',entries}}});
-    f.hooks[kind]=async()=>{throw Error('temporary failure');};f.finder.open();f.upload(file());await f.ready();await f.search();
+    f.hooks[kind]=async()=>{throw Error('temporary failure');};f.finder.open();f.upload(file());await f.ready();
     assert.equal(f.cards().length,1);assert.deepEqual(f.selected,[]);
     assert.match(f.$('finderStatus').textContent,kind==='skuIndex'?/索引暂不可用/:/文字识别未完成/);
   }
@@ -545,7 +555,7 @@ test('SKU index or OCR failure keeps visual search usable and states which evide
 test('closing during SKU OCR aborts and discards late text before native matching',async()=>{
   const products=[product('red')],f=fixture({products,sku:{text:'',index:{schema:'logo-studio-sku-search/1',entries:[]}}}),entered=deferred(),gate=deferred();
   f.hooks.recognize=(image,options)=>{entered.resolve(options);return gate.promise;};
-  f.finder.open();f.upload(file());await f.ready();const pending=f.search(),options=await entered.promise;
+  f.finder.open();const pending=f.upload(file()),options=await entered.promise;
   f.finder.close();assert.equal(options.signal.aborted,true);gate.resolve({text:'7英寸红白'});await pending;
   assert.equal(f.calls.some(c=>c.kind==='match'),false);assert.equal(f.cards().length,0);assert.equal(f.$('finderEvidence').hidden,true);
 });
@@ -573,10 +583,10 @@ test('the actual finder routes a real SKU subject to visual matching and display
     const args=decodedImage(url).draw.args,source=args[2]<100&&args[3]>60?native.subject:native.full;
     const allowed=new Set(ids);return{matches:source.filter(m=>allowed.has(m.id)),missing:[]};
   };
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.cards()[0].dataset.productId,image.expectedProductIds[0]);
   assert.equal(f.cards()[1].dataset.productId,image.expectedProductIds[1]);
-  assert.match(f.$('finderEvidence').textContent,/已定位商品主体/);
+  assert.ok(f.queries.at(-1).subjects.length>0);
   assert.ok(f.calls.filter(c=>c.kind==='match').length>=2);
   assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
 });
@@ -601,10 +611,10 @@ test('learned subject matching finds the real compressed framed SKU without OCR 
     const args=decodedImage(url).draw.args,isSubject=Math.abs(args[0]-r.x/128*image.width)<.01&&Math.abs(args[1]-r.y/128*image.height)<.01;
     const allowed=new Set(ids);return{matches:(isSubject?image.subjectMatches:image.posterMatches).filter(x=>allowed.has(x.id)),missing:[]};
   };
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.cards()[0].dataset.productId,image.expected[0]);
   assert.equal(f.calls.filter(c=>c.kind==='subject').length,1);
-  assert.match(f.$('finderEvidence').textContent,/已定位商品主体/);assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
+  assert.ok(f.queries.at(-1).subjects.length>0);assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
 });
 
 test('a missing learned query region still uses foreground references while older helpers keep legacy descriptors',async()=>{
@@ -627,7 +637,7 @@ test('a missing learned query region still uses foreground references while olde
     f.hooks.connect=async()=>({session:mode,capabilities:['product-image-search',...(modern?['product-image-subject']:[])]});
     f.hooks.subject=async()=>{if(mode==='failed-region')throw Error('model unavailable');return{subject:null,method:'vision-foreground-v1'};};
     f.hooks.match=async(url,ids)=>({matches:ids.map(id=>({id,distance:1})),missing:[]});
-    f.finder.open();f.upload(file());await f.ready();await f.search();
+    f.finder.open();f.upload(file());await f.ready();
     assert.equal(f.cards()[0].dataset.productId,modern?'target':'decoy',mode);
     assert.equal(f.calls.filter(c=>c.kind==='subject').length,modern?1:0,mode);
     assert.ok(f.calls.filter(c=>c.kind==='match').some(call=>{
@@ -643,7 +653,7 @@ test('a late learned region is cancelled when the finder closes',async()=>{
   const f=fixture({sku:{text:'',index:{schema:'logo-studio-sku-search/1',entries:[]}}}),gate=deferred(),entered=deferred();
   f.hooks.connect=async()=>({session:'learned-session',capabilities:['product-image-search','product-image-subject']});
   f.hooks.subject=async(image,options)=>{entered.resolve(options);return gate.promise;};
-  f.finder.open();f.upload(file());await f.ready();const pending=f.search(),options=await entered.promise;
+  f.finder.open();const pending=f.upload(file()),options=await entered.promise;
   f.finder.close();assert.equal(options.signal.aborted,true);gate.resolve({subject:{x:.2,y:.2,width:.6,height:.6},method:'vision-foreground-v1'});await pending;
   assert.equal(f.calls.some(x=>x.kind==='match'),false);assert.equal(f.cards().length,0);assert.deepEqual(f.selected,[]);
 });
@@ -668,9 +678,9 @@ test('the reported lidded pot remains first in the actual finder when18cm OCR mu
     const args=decodedImage(url).draw.args,isSubject=Math.abs(args[0]-r.x*image.width)<.01&&Math.abs(args[1]-r.y*image.height)<.01;
     const allowed=new Set(ids);return{matches:(isSubject?native.subject:native.full).filter(x=>allowed.has(x.id)),missing:[]};
   };
-  f.finder.open();f.upload(file());await f.ready();await f.search();
+  f.finder.open();f.upload(file());await f.ready();
   assert.equal(f.cards()[0].dataset.productId,image.expectedProductId);
-  assert.match(f.$('finderEvidence').textContent,/直径18cm/);
+  assert.match(querySummary(f),/直径18cm/);
   assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
 });
 
@@ -680,8 +690,8 @@ test('two saved product regions share one library preparation and keep their can
   f.hooks.match=async(image,ids)=>({matches:ids.map((id,index)=>({id,distance:decodedImage(image).draw.args[0]===0?index/10:(ids.length-index)/10})),missing:[]});
   await f.search();
   assert.equal(f.calls.filter(call=>call.kind==='connect').length,1,'a batch shares one helper connection');
-  assert.equal(f.calls.filter(call=>call.kind==='index').length,1,'reference images are prepared once for the batch');
-  assert.equal(f.calls.filter(call=>call.kind==='load'&&!call.url.startsWith('query:')).length,2);
+  assert.equal([...f.setupCalls,...f.calls].filter(call=>call.kind==='index').length,1,'the upload and later batch reuse one library preparation');
+  assert.equal([...f.setupCalls,...f.calls].filter(call=>call.kind==='load'&&!call.url.startsWith('query:')).length,2);
   const matches=f.calls.filter(call=>call.kind==='match');assert.equal(matches.length,2);
   assert.deepEqual(matches.map(call=>decodedImage(call.image).draw.args.slice(0,4)),[[0,0,400,300],[500,400,400,300]]);
   const groups=batchGroups(f);assert.equal(groups.length,2);assert.equal(new Set(groups.map(group=>group.dataset.queryId)).size,2);
@@ -698,8 +708,8 @@ test('each queued product keeps its own crop, OCR, and manual specifications',as
   const ocr=f.calls.filter(call=>call.kind==='sku-ocr');assert.equal(ocr.length,2);
   assert.deepEqual(ocr.map(call=>decodedImage(call.image).draw.args.slice(0,4)),[[0,0,400,300],[500,400,400,300]]);
   const groups=batchGroups(f);assert.equal(groups.length,2);
-  assert.match(textOf(groups[0]),/4\.5英寸/);assert.doesNotMatch(textOf(groups[0]),/8英寸/);
-  assert.match(textOf(groups[1]),/8英寸/);assert.doesNotMatch(textOf(groups[1]),/4\.5英寸/);
+  assert.match(querySummary(f,0),/4\.5英寸/);assert.doesNotMatch(querySummary(f,0),/8英寸/);
+  assert.match(querySummary(f,1),/8英寸/);assert.doesNotMatch(querySummary(f,1),/4\.5英寸/);
   assert.deepEqual(f.selected,[]);
 });
 
@@ -719,7 +729,7 @@ test('saved regions can be selected, updated, and removed before searching',asyn
 test('multi-file upload creates one full-image query per supported file and retains their source images',async()=>{
   const f=fixture();f.finder.open();f.upload([file('yellow-bowl.png'),file('white-plate.png')]);await f.ready();
   assert.equal(batchRows(f).length,2);assert.equal(f.$('finderSearch').textContent,'搜索全部（2）');
-  await f.search();const matches=f.calls.filter(call=>call.kind==='match');
+  const matches=f.calls.filter(call=>call.kind==='match');
   assert.deepEqual(matches.map(call=>decodedImage(call.image).draw.key),['query:yellow-bowl.png','query:white-plate.png']);
   assert.ok(matches.every(call=>JSON.stringify(decodedImage(call.image).draw.args.slice(0,4))==='[0,0,1000,800]'));
   assert.equal(batchGroups(f).length,2);assert.deepEqual(f.selected,[]);assert.deepEqual(f.errors,[]);
@@ -730,7 +740,7 @@ test('multi-image paste and drop retain all supported files rather than only the
     const f=fixture(),files=[file('yellow-bowl.png'),file('white-plate.png')];f.finder.open();
     const event=entry==='paste'?f.dialog.dispatch('paste',{clipboardData:{items:files.map(upload=>({kind:'file',getAsFile:()=>upload})),files}}):f.dialog.dispatch('drop',{dataTransfer:{files}});
     assert.equal(event.defaultPrevented,true);await f.ready();assert.equal(batchRows(f).length,2,entry);
-    await f.search();assert.equal(batchGroups(f).length,2,entry);
+    assert.equal(batchGroups(f).length,2,entry);
     assert.deepEqual(f.calls.filter(call=>call.kind==='match').map(call=>decodedImage(call.image).draw.key),['query:yellow-bowl.png','query:white-plate.png']);
   }
 });
@@ -759,20 +769,23 @@ test('closing a batch aborts its late response and never starts the next queued 
 test('replacement files cancel a pending batch and discard its old queue and results',async()=>{
   const f=fixture(),gate=deferred(),entered=deferred();await regionBatch(f);
   f.hooks.match=(image,ids)=>{entered.resolve(ids);return gate.promise;};const pending=f.search(),ids=await entered.promise;
-  const native=f.calls.find(call=>call.kind==='match');f.upload([file('replacement-a.png'),file('replacement-b.png')]);await f.ready();
+  const native=f.calls.find(call=>call.kind==='match');
+  f.hooks.match=async(image,ids)=>({matches:ids.map((id,index)=>({id,distance:index/10})),missing:[]});
+  const replacement=f.upload([file('replacement-a.png'),file('replacement-b.png')]);
+  assert.equal(batchGroups(f).length,0,'replacement clears old groups before reading the new files');await replacement;
+  const newGroups=batchGroups(f);assert.equal(newGroups.length,2);assert.equal(batchRows(f).length,2);
   gate.resolve({matches:ids.map(id=>({id,distance:0})),missing:[]});await pending;
-  assert.equal(native.options.signal.aborted,true);assert.equal(batchGroups(f).length,0);assert.equal(batchRows(f).length,2);
-  f.hooks.match=async(image,ids)=>({matches:ids.map((id,index)=>({id,distance:index/10})),missing:[]});await f.search();
+  assert.equal(native.options.signal.aborted,true);assert.deepEqual(batchGroups(f),newGroups);
   assert.deepEqual(f.calls.filter(call=>call.kind==='match').slice(1).map(call=>decodedImage(call.image).draw.key),['query:replacement-a.png','query:replacement-b.png']);
-  assert.equal(batchGroups(f).length,2);assert.deepEqual(f.selected,[]);
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,2);assert.deepEqual(f.selected,[]);
 });
 
 test('closing and selecting one candidate preserve the batch for the same project while a new project resets it',async()=>{
   const f=fixture();await regionBatch(f);await f.search();
   const ids=batchGroups(f).map(group=>group.dataset.queryId);f.finder.close();f.finder.open();
   assert.equal(batchRows(f).length,2);assert.deepEqual(batchGroups(f).map(group=>group.dataset.queryId),ids);
-  assert.equal(f.calls.filter(call=>call.kind==='read').length,1,'reopening an existing batch does not decode or erase its source again');
-  const choose=batchGroups(f)[0].querySelectorAll('button').find(button=>button.textContent==='选用');assert.ok(choose);await choose.click();
+  assert.equal(f.calls.filter(call=>call.kind==='read').length,0,'reopening an existing batch does not decode or erase its source again');
+  const choose=groupCards(batchGroups(f)[0])[0];assert.ok(choose);await choose.click();
   assert.equal(f.dialog.open,false);assert.deepEqual(f.selected,['bowl']);f.finder.open();
   assert.deepEqual(batchGroups(f).map(group=>group.dataset.queryId),ids);assert.equal(batchRows(f).length,2);
   f.finder.close();f.state.projectId='order-2';f.finder.open();
@@ -789,22 +802,123 @@ test('automatic long-screenshot proposals create editable queries without search
   const f=fixture({sku:{text:'',index:{schema:'logo-studio-sku-search/1',entries:[]}}});
   f.hooks.load=async url=>({naturalWidth:634,naturalHeight:1438,key:url});
   stackedCardPixels(f);
-  f.finder.open();f.upload(file('long-chat.png'));await f.ready();f.click('finderMulti');f.click('finderAutoRegions');
+  f.finder.open();f.upload(file('long-chat.png'));await f.ready();const workBefore=f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length;f.click('finderMulti');f.click('finderAutoRegions');
   assert.equal(batchRows(f).length,2);assert.equal(f.$('finderSearch').textContent,'搜索全部（2）');
-  assert.equal(f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length,0);assert.deepEqual(f.selected,[]);
+  assert.equal(f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length,workBefore);assert.deepEqual(f.selected,[]);
   batchRows(f)[0].querySelectorAll('button')[0].click();crop(f,10,20,600,500);f.click('finderSaveRegion');assert.equal(batchRows(f).length,2);
 });
 
-test('batch visual fallback states unavailable SKU evidence within the affected product group',async()=>{
+test('batch visual fallback preserves each query warning and reports unavailable evidence without card prose',async()=>{
   for(const kind of ['skuIndex','recognize']){
     const products=[product('bowl'),product('spoon')],entries=catalogueReferences(products).map(ref=>({...ref,text:ref.productName,rgb:Buffer.alloc(768,255).toString('base64'),width:750,height:750}));
-    const f=fixture({products,sku:{text:'8英寸',index:{schema:'logo-studio-sku-search/1',entries}}});await regionBatch(f);
+    const f=fixture({products,sku:{text:'8英寸',index:{schema:'logo-studio-sku-search/1',entries}}});
     f.hooks[kind]=async image=>{if(kind==='skuIndex'||decodedImage(image).draw.args[0]===0)throw new Error('test unavailable evidence');return{text:'8英寸'};};
-    await f.search();const groups=batchGroups(f);assert.equal(groups.length,2);assert.ok(groups.every(group=>groupCards(group).length===2));
-    if(kind==='skuIndex')for(const group of groups)assert.match(textOf(group),/SKU 图库索引暂不可用/);
-    else{assert.match(textOf(groups[0]),/文字识别未完成/);assert.doesNotMatch(textOf(groups[1]),/文字识别未完成/);}
+    await regionBatch(f);await f.search();const groups=batchGroups(f);assert.equal(groups.length,2);assert.ok(groups.every(group=>groupCards(group).length===2));
+    if(kind==='skuIndex')for(const query of f.queries)assert.match(query.warning,/SKU 图库索引暂不可用/);
+    else{assert.match(f.queries[0].warning,/文字识别未完成/);assert.doesNotMatch(f.queries[1].warning,/文字识别未完成/);}
+    assert.match(f.$('finderStatus').textContent,kind==='skuIndex'?/SKU 图库索引暂不可用/:/文字识别未完成/);
     assert.deepEqual(f.selected,[]);
   }
+});
+
+test('upload, paste and drop automatically search once, stay busy until completion, and require an image click to choose',async()=>{
+  for(const entry of ['upload','paste','drop']){
+    const f=fixture(),gate=deferred(),entered=deferred();
+    f.hooks.match=async(image,ids)=>{entered.resolve(ids);return gate.promise;};f.finder.open();
+    const pending=entry==='upload'?f.upload(file(entry+'.png')):entry==='paste'?f.paste(file(entry+'.png')):f.dialog.dispatch('drop',{dataTransfer:{files:[file(entry+'.png')]}});
+    assert.equal(f.$('finderSearch').disabled,true,entry);
+    const ids=await entered.promise;
+    assert.equal(f.calls.filter(call=>call.kind==='connect').length,1,entry);assert.equal(f.calls.filter(call=>call.kind==='match').length,1,entry);
+    assert.equal(f.$('finderSearch').disabled,true);assert.equal(f.dialog.getAttribute('aria-busy'),'true');assert.deepEqual(f.selected,[]);
+    gate.resolve({matches:ids.map((id,index)=>({id,distance:index/10})),missing:[]});if(entry==='upload')await pending;await f.ready();
+    assert.equal(f.$('finderSearch').textContent,'重新搜索');assert.equal(f.dialog.getAttribute('aria-busy'),'false');assert.equal(f.cards().length,2);
+    assert.equal(f.calls.filter(call=>call.kind==='connect').length,1,'rendering or sync must not start another automatic search');
+    const card=f.cards()[1];assert.equal(card.tagName,'BUTTON');assert.equal(card.children.length,1);assert.equal(card.children[0].tagName,'IMG');
+    assert.equal(card.children[0].src,'assets/spoon.jpg');assert.equal(textOf(card).trim(),'');assert.match(card.getAttribute('aria-label'),/spoon/);
+    await card.click();assert.deepEqual(f.selected,['spoon']);assert.equal(f.finder.isOpen,false);
+  }
+});
+
+test('a multi-file upload waits for all image reads, then prepares one library and searches every successful image once',async()=>{
+  const f=fixture(),gate=deferred(),entered=deferred();
+  f.hooks.read=async upload=>{if(upload.name==='second.png'){entered.resolve();return gate.promise;}return`query:${upload.name}`;};
+  f.finder.open();const pending=f.upload([file('first.png'),file('second.png')]);await entered.promise;
+  assert.equal(f.calls.filter(call=>call.kind==='connect'||call.kind==='match').length,0,'no partial queue may start automatic matching');
+  assert.equal(f.$('finderSearch').disabled,true);gate.resolve('query:second.png');await pending;
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);assert.equal(f.calls.filter(call=>call.kind==='index').length,1);
+  assert.deepEqual(f.calls.filter(call=>call.kind==='match').map(call=>decodedImage(call.image).draw.key),['query:first.png','query:second.png']);
+  assert.equal(batchGroups(f).length,2);assert.deepEqual(f.selected,[]);
+  const work=f.calls.length;f.finder.close();f.finder.open();await tick();assert.equal(f.calls.length,work,'reopening an existing batch must not repeat automatic search');
+});
+
+test('closing, switching project or becoming busy while reading prevents the automatic search and direct stale retries',async()=>{
+  for(const action of ['close','project','busy']){
+    const f=fixture(),gate=deferred();f.hooks.read=()=>gate.promise;f.finder.open();const pending=f.upload(file('pending.png'));
+    if(action==='close')f.finder.close();else if(action==='project')f.state.projectId='order-2';else f.state.busy=true;
+    gate.resolve('query:pending.png');await pending;
+    assert.equal(f.calls.filter(call=>call.kind==='connect'||call.kind==='index'||call.kind==='match').length,0,action);
+    await f.$('finderSearch').onclick();assert.equal(f.calls.some(call=>call.kind==='connect'),false,'search itself guards stale contexts');assert.deepEqual(f.selected,[]);
+    f.state.busy=false;f.state.projectId='order-2';f.finder.close();f.finder.open();assert.equal(f.cards().length,0);assert.equal(f.$('finderSearch').disabled,true);
+  }
+});
+
+test('unsupported or unreadable files never loop automatic search, while a partly readable batch searches only valid images',async()=>{
+  const unsupported=fixture();unsupported.finder.open();await unsupported.upload({name:'note.txt',type:'text/plain'});
+  assert.equal(unsupported.calls.length,0);assert.equal(unsupported.$('finderSearch').disabled,true);
+  for(const names of [['bad.png'],['bad.png','also-bad.png']]){
+    const f=fixture();f.hooks.read=async()=>{throw new Error('图片读取失败');};f.finder.open();await f.upload(names.map(file));await tick();
+    assert.equal(f.calls.filter(call=>call.kind==='connect'||call.kind==='match').length,0);assert.equal(f.$('finderSearch').disabled,true);assert.equal(f.cards().length,0);assert.deepEqual(f.selected,[]);
+  }
+  const f=fixture();f.hooks.read=async upload=>{if(upload.name==='bad.png')throw new Error('图片读取失败');return`query:${upload.name}`;};
+  f.finder.open();await f.upload([file('bad.png'),file('good.png')]);
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);assert.equal(f.calls.filter(call=>call.kind==='match').length,1);
+  assert.equal(decodedImage(f.calls.find(call=>call.kind==='match').image).draw.key,'query:good.png');assert.equal(batchGroups(f).length,1);
+  assert.match(f.$('finderStatus').textContent,/1 张图片读取失败/);await tick();assert.equal(f.calls.filter(call=>call.kind==='connect').length,1);
+});
+
+test('an empty automatic result can be refined with Chinese features and a non-IME Enter without reuploading or rebuilding the library',async()=>{
+  const products=[product('five',{name:'316钢餐盒深五格'}),product('four',{name:'316钢餐盒深四格'})];
+  const entries=catalogueReferences(products).map(ref=>({...ref,text:ref.productName,rgb:Buffer.alloc(768,255).toString('base64'),width:750,height:750}));
+  const f=fixture({products,sku:{text:'五格不锈钢',index:{schema:'logo-studio-sku-search/1',entries}}});
+  f.hooks.match=async()=>({matches:[],missing:[]});f.finder.open();await f.upload(file());
+  assert.equal(f.cards().length,0);assert.match(f.$('finderEmpty').textContent,/补充商品特征|框选范围/);
+  f.click('finderRefine');assert.equal(f.document.activeElement,f.$('finderFeatures'));assert.equal(f.dialog.scrollTop,0);
+  const count=f.calls.filter(call=>call.kind==='connect').length;f.$('finderFeatures').value='四格不锈钢';f.$('finderFeatures').dispatch('input');await tick();
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,count,'typing does not trigger a request per keystroke');
+  for(const values of [{isComposing:true},{keyCode:229}]){
+    const event=f.$('finderFeatures').dispatch('keydown',{key:'Enter',...values});assert.equal(event.defaultPrevented,false);await tick();assert.equal(f.calls.filter(call=>call.kind==='connect').length,count);
+  }
+  f.hooks.match=async(image,ids)=>({matches:ids.map((id,index)=>({id,distance:index/10})),missing:[]});
+  const event=f.$('finderFeatures').dispatch('keydown',{key:'Enter'});assert.equal(event.defaultPrevented,true);await f.ready();
+  assert.equal(f.calls.filter(call=>call.kind==='connect').length,count+1);assert.equal(f.calls.filter(call=>call.kind==='read').length,1);
+  assert.equal(f.calls.filter(call=>call.kind==='index').length,1);assert.equal(f.calls.filter(call=>call.kind==='sku-index').length,1);
+  assert.equal(f.queries.at(-1).queryFeatures,'四格不锈钢');assert.equal(f.cards()[0].dataset.productId,'four');assert.equal(f.$('finderEvidence').hidden,true);assert.deepEqual(f.selected,[]);
+});
+
+test('old result images and pagination cannot select or restore stale results after features change or a new image arrives',async()=>{
+  const f=fixture({products:Array.from({length:8},(_,index)=>product('product-'+index))});f.finder.open();await f.upload(file());
+  const oldCard=f.cards()[0],oldMore=f.buttons().find(button=>button.textContent==='查看更多相似产品');assert.ok(oldMore);
+  f.$('finderFeatures').value='白色';f.$('finderFeatures').dispatch('input');assert.equal(f.cards().length,0);
+  await oldCard.click();await oldMore.click();assert.equal(f.cards().length,0);assert.deepEqual(f.selected,[]);
+  await f.search();const previous=f.cards()[0];await f.upload(file('replacement.png'));const current=f.cards();
+  await previous.click();assert.deepEqual(f.selected,[]);assert.deepEqual(f.cards(),current);
+  await current[0].click();assert.deepEqual(f.selected,['product-0']);
+});
+
+test('a failed direct image selection keeps the panel open and permits one deliberate retry',async()=>{
+  const f=fixture();let attempts=0;f.hooks.select=async()=>{if(++attempts===1)throw new Error('保存客户失败');};f.finder.open();await f.upload(file());
+  const stale=f.cards()[0];await stale.click();assert.equal(f.finder.isOpen,true);assert.equal(f.$('finderClose').disabled,false);
+  assert.match(f.$('finderStatus').textContent,/保存客户失败/);assert.deepEqual(f.errors,['保存客户失败']);assert.deepEqual(f.selected,['bowl']);
+  await stale.click();assert.deepEqual(f.selected,['bowl'],'the old card remains invalid after the failed attempt');
+  await f.cards()[0].click();assert.deepEqual(f.selected,['bowl','bowl']);assert.equal(f.finder.isOpen,false);
+});
+
+test('successful automatic search reveals the results, and a replacement image resets the compact frame until its search starts',async()=>{
+  const f=fixture();f.finder.open();f.dialog.rect={top:30,height:620};f.$('finderHeading').rect={top:40,height:24};f.$('finderResultsSection').rect={top:850,height:500};
+  await f.upload(file());assert.equal(f.dialog.style.height,'620px');assert.ok(f.dialog.scrollTop>0,'successful search scrolls the panel to the result images');
+  const gate=deferred();f.hooks.read=()=>gate.promise;const pending=f.upload(file('next.png'));
+  assert.equal(f.dialog.style.height,'340px');assert.equal(f.cards().length,0);assert.equal(f.$('finderFeatures').value,'');
+  gate.resolve('query:next.png');await pending;assert.equal(f.dialog.style.height,'620px');assert.equal(f.cards().length,2);assert.deepEqual(f.selected,[]);
 });
 
 test('an empty product result has an explicit no-candidate message while another group remains selectable',async()=>{
@@ -821,7 +935,7 @@ test('searching all products applies the selected region’s latest edits even w
   batchRows(f)[0].querySelectorAll('button')[0].click();crop(f,20,30,250,200);f.$('finderFeatures').value='5英寸';f.$('finderFeatures').dispatch('input');
   await f.search();assert.equal(batchRows(f).length,2);const groups=batchGroups(f);assert.equal(groups.length,2);
   const ocr=f.calls.filter(call=>call.kind==='sku-ocr');assert.deepEqual(decodedImage(ocr[0].image).draw.args.slice(0,4),[20,30,250,200]);
-  assert.match(textOf(groups[0]),/5英寸/);assert.doesNotMatch(textOf(groups[0]),/4\.5英寸/);assert.match(textOf(groups[1]),/8英寸/);
+  assert.match(querySummary(f,0),/5英寸/);assert.doesNotMatch(querySummary(f,0),/4\.5英寸/);assert.match(querySummary(f,1),/8英寸/);
 });
 
 test('automatic splitting preserves other uploaded source queries and refuses to exceed the queue limit',async()=>{
@@ -829,13 +943,13 @@ test('automatic splitting preserves other uploaded source queries and refuses to
     const f=fixture({sku:{text:'',index:{schema:'logo-studio-sku-search/1',entries:[]}}});stackedCardPixels(f);
     f.hooks.load=async url=>({naturalWidth:url==='query:long-chat.png'?634:1000,naturalHeight:url==='query:long-chat.png'?1438:800,key:url});
     f.finder.open();f.upload([file('long-chat.png'),...Array.from({length:otherCount},(_,index)=>file(`separate-${index}.png`))]);await f.ready();
-    const before=batchRows(f).map(row=>row.dataset.queryId);f.click('finderAutoRegions');
+    const before=batchRows(f).map(row=>row.dataset.queryId),workBefore=f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length;f.click('finderAutoRegions');
     if(otherCount===9)assert.deepEqual(batchRows(f).map(row=>row.dataset.queryId),before,'over-limit proposals leave the full existing queue unchanged');
     else{
       assert.equal(batchRows(f).length,3);
       const sources=batchRows(f).map(row=>decodedImage(row.querySelector('img').src).draw.key);
       assert.equal(sources.filter(key=>key==='query:long-chat.png').length,2);assert.equal(sources.filter(key=>key==='query:separate-0.png').length,1);
     }
-    assert.equal(f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length,0);assert.deepEqual(f.selected,[]);
+    assert.equal(f.calls.filter(call=>call.kind==='match'||call.kind==='connect').length,workBefore);assert.deepEqual(f.selected,[]);
   }
 });

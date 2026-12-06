@@ -1,4 +1,4 @@
-import {MAX_ARTWORKS} from './project-artwork.js?v=0d5ee06af4e5';
+import {MAX_ARTWORKS} from './project-artwork.js?v=982f8a5fd6af';
 
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(id);
 const finite = (n, field) => {if (typeof n !== 'number' || !Number.isFinite(n)) throw new TypeError(`${field}必须为有限数值`);return n;};

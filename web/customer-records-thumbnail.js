@@ -1,7 +1,7 @@
 import {traceRaster,toHPGL} from './trace-core.js?v=dfc1f7754bc4';
 import {curveTrace,validateArc,validateArcGlyphs} from './arc-core.js?v=70311a22f322';
 import {projectGlyphArcPreview} from './arc-preview-core.js?v=8489f52616a6';
-import {validateSurfacePreview,warpSurfaceRing} from './preview-core.js?v=522770b10c41';
+import {validateSurfacePreview,warpSurfaceRing,surfaceBounds} from './preview-core.js?v=522770b10c41';
 import {getColorArtworkImage} from './color-artwork.js?v=4360f05d6d0b';
 import {getFoodMotifAssetTrace} from './food-motif-artwork.js?v=7dcf8aed1a02';
 import {hydrateProject} from './project-artwork.js?v=0d5ee06af4e5';
@@ -171,6 +171,43 @@ function validateColorGeometry({product,size,entries}) {
       throw new Error('彩色LOGO记录的图案几何无效。');
     }
   }
+}
+
+function validateConfirmationPlacement({product,size,entries}) {
+  validateColorGeometry({product,size,entries});
+  for (const {object,sourceTrace,trace} of entries) {
+    let g=geometry(product,size,object.placement);
+    if (object.logoSource==='text' && validateArc(object.placement.arc)?.mode==='glyphs' && !object.placement.surfacePreview?.enabled) {
+      g=projectGlyphArcPreview(sourceTrace,trace,object.placement.arc,object.textLogo?.arcGlyphs,g).geometry;
+    }
+    g=surfaceBounds(g,object.placement.surfacePreview);
+    const c=Math.cos(g.angle),s=Math.sin(g.angle);
+    for (const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
+      const px=g.cx+x*g.width/2*c-y*g.height/2*s,py=g.cy+x*g.width/2*s+y*g.height/2*c;
+      if (px<0 || py<0 || px>size.width || py>size.height) throw new Error('有对象超出产品照片，移回画面后再确认。');
+    }
+  }
+}
+
+/** Prepare one confirmed product from its frozen assets. The whole-order
+ * caller awaits every product before committing any confirmation or file. */
+export async function renderCustomerConfirmationArtifacts(project,{loadImage}={}) {
+  if (!project || !Number.isSafeInteger(project.revision) || project.revision<1 || project.confirmed?.revision!==project.revision ||
+      !Number.isFinite(Date.parse(project.confirmed?.at))) throw new Error('产品确认快照无效。');
+  if (typeof loadImage!=='function') throw new TypeError('客户确认缺少图片读取方法。');
+  const snapshot=hydrateProject(project),product=snapshot.templateSnapshot;
+  if (!product || product.id!==snapshot.productId || !imageData(product.image)) throw new Error('产品缺少已保存的底图快照，请重新选择该款产品。');
+  if (product.temporary && product.calibrated!==true) throw new Error('临时产品尚未标定尺寸，不能记录客户确认。');
+  if (!snapshot.logoExportName?.trim() && snapshot.objects.some(object=>object.logoData&&(object.logoSource||'image')==='image'&&isGeneratedLogoName(object.logoName)) && suggestedLogoName(snapshot)==='LOGO') {
+    throw new Error('请填写LOGO名称后再确认和导出PLT。');
+  }
+  const artwork=await frozenArtwork(snapshot,product,loadImage);
+  if (!artwork) throw new Error('该款产品尚未添加文字或图案。');
+  if (artwork.entries.some(({object})=>Math.abs(object.placement.rotation)>360)) throw new Error('图案旋转角度超出范围。');
+  validateConfirmationPlacement(artwork);
+  const combined=composeArtwork(artwork.entries.map(({trace,object})=>({trace,placement:object.placement})));
+  const result=toHPGL(combined,{widthMm:combined.bounds.width,heightMm:combined.bounds.height,rotation:0,smallDetail:'auto'});
+  return {thumbnail:renderPhoto(artwork),plt:{filename:logoPltFilename(snapshot),text:result.text},cleanup:result.cleanup};
 }
 
 /** Render a colour-history snapshot without asserting customer confirmation.

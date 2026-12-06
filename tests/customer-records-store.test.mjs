@@ -92,6 +92,119 @@ function project(revision = 4, extra = {}) {
 const plt = (overrides = {}) => ({filename: '绿色贝壳.plt', text: 'IN;SP1;PA;\r\nPU0,0;PD800,0,800,400,0,400,0,0;PU;SP0;\r\n', ...overrides});
 const archivedRow = (record, file = plt()) => ({...record, hasPlt: true, pltFilename: file.filename});
 
+function orderConfirmation(){
+  const snapshot=project(9,{customerProducts:[{id:'spoon-item',productId:'spoon'},{id:'bowl-item',productId:'bowl'}],activeCustomerProductId:'bowl-item'});
+  const proofs=snapshot.customerProducts.map((item,index)=>({id:item.id,productId:item.productId,productName:['白勺','白碗'][index],sku:['S-1','B-1'][index],viewLabel:'正面',thumbnail:'data:image/jpeg;base64,'+Buffer.from('frozen-'+item.id).toString('base64')}));
+  const record={...row(snapshot),productName:'白勺；白碗',productCount:2,proofs,thumbnail:proofs[0].thumbnail};
+  const plts=proofs.map((proof,index)=>({productItemId:proof.id,productId:proof.productId,productName:proof.productName,...plt({filename:`店名_${index+1}_${proof.sku}.plt`,text:'IN;SP1;PA;PU0,0;PD'+(index+1)+'00,0;PU;SP0;'})}));
+  return {snapshot,record,plts};
+}
+
+test('one order confirmation freezes every product proof and its corresponding PLT in one transaction',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation(),before=clone(f);
+  await store.commit(f.snapshot,f.record,{plts:f.plts});
+  f.record.proofs[0].thumbnail='later edit';f.plts[0].text='later edit';f.snapshot.customerProducts[0].productId='later edit';
+  const saved=(await store.list())[0],archive=await store.getPlt(saved.id);
+  assert.deepEqual(saved.proofs,before.record.proofs);assert.equal(saved.productCount,2);assert.deepEqual(database.get('projects',before.snapshot.id),before.snapshot);
+  assert.match(archive.filename,/\.zip$/);assert.deepEqual(archive.files,before.plts);assert.equal(saved.pltFilename,archive.filename);
+  assert.equal(database.transactions[0].names.join(','),'projects,settings');
+});
+
+test('every order proof, product snapshot and PLT is frozen before the database becomes available',async()=>{
+  const gate=deferred(),database=new MemoryDatabase(),store=createCustomerRecordStore(gate.promise),f=orderConfirmation(),before=clone(f);
+  const pending=store.commit(f.snapshot,f.record,{plts:f.plts});
+  f.record.proofs[0].thumbnail='later';f.record.proofs.reverse();f.plts[0].text='later';f.snapshot.customerProducts[1].productId='later';gate.resolve(database);await pending;
+  assert.deepEqual((await store.list())[0].proofs,before.record.proofs);assert.deepEqual((await store.getPlt(before.record.id)).files,before.plts);
+  assert.deepEqual(database.get('projects',before.snapshot.id),before.snapshot);
+});
+
+test('a queued whole-order confirmation cannot commit after the owner changes',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation();
+  const blocker=database.transaction(['projects','settings'],'readwrite');blocker.start=()=>{};
+  let current=true;const pending=store.commit(f.snapshot,f.record,{plts:f.plts,isCurrent:()=>current});await Promise.resolve();current=false;blocker.abort();
+  await assert.rejects(pending,/订单已切换|内容已变化/);assert.equal(database.stores.get('projects').size,0);assert.equal(database.stores.get('settings').size,0);
+});
+
+test('a one-product order keeps its proof but retains the legacy single-PLT download shape',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation();
+  f.snapshot.customerProducts.length=1;f.record.proofs.length=1;f.record.productCount=1;f.plts.length=1;
+  await store.commit(f.snapshot,f.record,{plts:f.plts});
+  assert.deepEqual(await store.getPlt(f.record.id),{filename:f.plts[0].filename,text:f.plts[0].text});
+  assert.equal((await store.list())[0].proofs.length,1);
+});
+
+test('whole-order confirmation rejects omitted, extra, mismatched or unsafe proofs and production files before writing',async()=>{
+  const mutations=[
+    f=>delete f.record.proofs,f=>f.record.proofs.pop(),f=>f.record.productCount=1,
+    f=>f.record.proofs[0].thumbnail='https://invalid.example/image.jpg',f=>f.record.proofs[1].id=f.record.proofs[0].id,
+    f=>f.record.proofs[0].productId='other',f=>f.plts.pop(),f=>f.plts[0].productItemId='other',
+    f=>f.plts[1].filename=f.plts[0].filename,f=>f.plts[0].filename='../unsafe.plt',
+  ];
+  for(const mutate of mutations){
+    const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation();mutate(f);
+    await assert.rejects(store.commit(f.snapshot,f.record,{plts:f.plts}),/缺少|不一致|无效/);assert.equal(database.transactions.length,0);
+  }
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation();
+  await assert.rejects(store.commit(f.snapshot,f.record,{plt:f.plts[0]}),/全部产品 PLT/);assert.equal(database.transactions.length,0);
+});
+
+test('a failure at any whole-order write rolls back the snapshot, all proofs and all production files',async()=>{
+  for(const failed of ['project','row','bundle','pointer']){
+    const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation(),original=project(8,{confirmed:null});
+    database.stores.get('projects').set(original.id,clone(original));database.stores.get('settings').set('lastProject',{id:'lastProject',value:'old'});
+    const before=clone([...database.stores].map(([name,entries])=>[name,[...entries]]));
+    database.fail=({store,value})=>store==='projects'&&failed==='project'||value?.kind==='customer-confirmation'&&failed==='row'||value?.kind==='customer-plt'&&failed==='bundle'||value?.id==='lastProject'&&failed==='pointer'?new Error('whole order failed'):null;
+    await assert.rejects(store.commit(f.snapshot,f.record,{plts:f.plts}),/whole order failed/);
+    assert.deepEqual([...database.stores].map(([name,entries])=>[name,[...entries]]),before);
+  }
+});
+
+test('multi-product PLT reads reject tampered bundle names, file/product pairs and customer metadata',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),f=orderConfirmation();await store.commit(f.snapshot,f.record,{plts:f.plts});
+  const key='customer-plt:'+f.record.id,original=database.get('settings',key);
+  for(const mutate of [file=>file.filename='../files.zip',file=>file.files[1].productItemId='other',file=>file.files[1].productId='other',file=>file.files[1].text='not PLT',file=>file.files.pop()]){
+    const broken=clone(original);mutate(broken);database.stores.get('settings').set(key,broken);await assert.rejects(store.getPlt(f.record.id),/不一致|无效/);
+  }
+  database.stores.get('settings').set(key,original);await store.remove(f.record.id);assert.equal(await store.getPlt(f.record.id),null);
+});
+
+test('colour artifacts for separate products at one order revision do not overwrite one another',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),artifact=colorPng('同店名.png');
+  const first=project(8,{confirmed:null,activeCustomerProductId:'spoon-item'}),second=project(8,{confirmed:null,activeCustomerProductId:'bowl-item'});
+  const a=colorRow(first,artifact),b=colorRow(second,artifact);
+  await store.commitColorLogo(first,a,{artifact});await store.commitColorLogo(second,b,{artifact});
+  const records=await store.list();assert.equal(records.length,2);assert.notEqual(a.id,b.id);
+  assert.equal((await store.getColorLogo(a.id)).name,artifact.name);assert.equal((await store.getColorLogo(b.id)).name,artifact.name);
+  assert.equal(database.get('settings','customer-color-logo:'+a.id).snapshot.activeCustomerProductId,'spoon-item');
+  await assert.rejects(store.commitColorLogo(first,{...a,customerProductId:'bowl-item'},{artifact}),/不一致/);
+  const stored=database.get('settings','customer-color-logo:'+a.id);stored.customerProductId='bowl-item';database.stores.get('settings').set(stored.id,stored);
+  await assert.rejects(store.getColorLogo(a.id),/客户产品不一致/);
+});
+
+test('a newly added customer product with a null colour-record marker can save its first artifact',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),artifact=colorPng('新款店名.png');
+  const snapshot=project(8,{confirmed:null,activeCustomerProductId:'new-product-item',colorLogoRecorded:null}),record=colorRow(snapshot,artifact);
+  await store.commitColorLogo(snapshot,record,{artifact});
+  assert.equal((await store.list())[0].customerProductId,'new-product-item');assert.equal((await store.getColorLogo(record.id)).name,artifact.name);
+  for(const marker of [{id:'wrong',revision:8,at:record.recordedAt},{id:record.id,revision:7,at:record.recordedAt}]) {
+    await assert.rejects(store.commitColorLogo({...snapshot,colorLogoRecorded:marker},record,{artifact}),/不一致/);
+  }
+});
+
+test('colour backfill reconstructs each product ID and uses its own frozen snapshot at a shared order revision',async()=>{
+  const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),artifact=colorPng('同订单.png'),rows=[];
+  for(const itemId of ['spoon-item','bowl-item']){
+    const snapshot=project(8,{confirmed:null,activeCustomerProductId:itemId,colorLogoRecorded:null}),record=colorRow(snapshot,artifact);
+    await store.commitColorLogo(snapshot,record,{artifact});legacyColor(database,record);rows.push(record);
+  }
+  const calls=[];
+  assert.equal(await store.backfillColorArtifacts([project(8,{confirmed:null,activeCustomerProductId:'wrong-item'})],{prepareArtifacts:async snapshot=>{
+    calls.push(snapshot.activeCustomerProductId);return{thumbnail:'data:image/jpeg;base64,dGh1bWI=',plt:plt({filename:snapshot.activeCustomerProductId+'.plt'})};
+  }}),2);
+  assert.deepEqual(calls.sort(),['bowl-item','spoon-item']);
+  for(const row of rows)assert.equal((await store.getPlt(row.id)).filename,row.customerProductId+'.plt');
+});
+
 function row(snapshot) {
   return {id: `${snapshot.id}:${snapshot.revision}`, projectId: snapshot.id, revision: snapshot.revision,
     confirmedAt: snapshot.confirmed.at, customerName: snapshot.customerName, orderNo: snapshot.orderNo, productName: '白碗'};
@@ -153,6 +266,41 @@ test('a stale operation waiting for the database never opens a transaction, and 
   snapshot.customerName = '后改客户'; record.customerName = '后改客户'; otherGate.resolve(database); await copied;
   assert.equal(database.get('projects', snapshot.id).customerName, '测试客户');
   assert.equal((await copyStore.list())[0].customerName, '测试客户');
+});
+
+test('a confirmation that becomes stale while its transaction is queued rolls back every write', async () => {
+  const database = new MemoryDatabase(), store = createCustomerRecordStore(Promise.resolve(database)), original = project(3), snapshot = project();
+  database.stores.get('projects').set(original.id, clone(original));
+  database.stores.get('settings').set('lastProject', {id: 'lastProject', value: 'other-project'});
+  const before = clone([...database.stores].map(([name, entries]) => [name, [...entries]]));
+  const blocker = database.transaction(['projects', 'settings'], 'readwrite');
+  blocker.start = () => {};
+  let current = true;
+  const pending = store.commit(snapshot, row(snapshot), {plt: plt(), isCurrent: () => current});
+  await Promise.resolve();
+  assert.equal(database.transactions.length, 2); assert.equal(database.transactions[1].started, false);
+  current = false;
+  MemoryTransaction.prototype.start.call(blocker);
+  await assert.rejects(pending, /订单已切换|内容已变化/);
+  assert.deepEqual([...database.stores].map(([name, entries]) => [name, [...entries]]), before);
+});
+
+test('a version change after any confirmation write rolls back the snapshot, record, PLT and last project together', async () => {
+  for (const phase of ['project', 'metadata', 'plt', 'lastProject']) {
+    const database = new MemoryDatabase(), store = createCustomerRecordStore(Promise.resolve(database)), original = project(3), snapshot = project();
+    await store.commit(original, row(original), {plt: plt()});
+    database.stores.get('settings').set('lastProject', {id: 'lastProject', value: 'other-project'});
+    const before = clone([...database.stores].map(([name, entries]) => [name, [...entries]]));
+    let current = true;
+    database.fail = ({store, operation, value}) => {
+      if (operation === 'put' && (phase === 'project' && store === 'projects' ||
+          phase === 'metadata' && value?.kind === 'customer-confirmation' ||
+          phase === 'plt' && value?.kind === 'customer-plt' || phase === 'lastProject' && value?.id === 'lastProject')) current = false;
+      return null;
+    };
+    await assert.rejects(store.commit(snapshot, row(snapshot), {plt: plt(), isCurrent: () => current}), /订单已切换|内容已变化/);
+    assert.deepEqual([...database.stores].map(([name, entries]) => [name, [...entries]]), before, phase);
+  }
 });
 
 test('unconfirmed or mismatched metadata is rejected before persistence; database availability errors remain visible', async () => {
@@ -464,7 +612,7 @@ test('stale colour operations never open a transaction, and changes detected dur
 test('colour commits reject mismatched IDs, revisions, markers, dates, filenames, counts and non-PNG/ZIP payloads before persistence',async()=>{
   const database=new MemoryDatabase(),store=createCustomerRecordStore(Promise.resolve(database)),snapshot=project(4,{confirmed:null}),artifact=colorPng(),record=colorRow(snapshot,artifact),zip=await colorZip();
   for(const patch of[{id:'other:4'},{projectId:'other'},{revision:3},{recordType:'customer-confirmation'},{recordedAt:'bad'},{confirmedAt:'2026-12-06'},{filename:'../logo.png'},{filename:'different.png'},{fileCount:2}])await assert.rejects(store.commitColorLogo(snapshot,{...record,...patch},{artifact}),/不一致|无效/);
-  for(const marker of[null,{id:'wrong',revision:4,at:record.recordedAt},{id:record.id,revision:3,at:record.recordedAt},{id:record.id,revision:4,at:'2026-12-05'},{id:record.id,revision:4,at:record.recordedAt,filename:'wrong.png'},{id:record.id,revision:4,at:record.recordedAt,fileCount:2}])await assert.rejects(store.commitColorLogo({...snapshot,colorLogoRecorded:marker},record,{artifact}),/不一致/);
+  for(const marker of[{id:'wrong',revision:4,at:record.recordedAt},{id:record.id,revision:3,at:record.recordedAt},{id:record.id,revision:4,at:'2026-12-05'},{id:record.id,revision:4,at:record.recordedAt,filename:'wrong.png'},{id:record.id,revision:4,at:record.recordedAt,fileCount:2}])await assert.rejects(store.commitColorLogo({...snapshot,colorLogoRecorded:marker},record,{artifact}),/不一致/);
   for(const bad of[undefined,{name:artifact.name,blob:'not a Blob'},{name:artifact.name,blob:new Blob(['not PNG'],{type:'image/png'})},{name:artifact.name,blob:new Blob([pngBytes],{type:'text/plain'})}])await assert.rejects(store.commitColorLogo(snapshot,record,{artifact:bad}),/不一致|PNG/);
   await assert.rejects(store.commitColorLogo(snapshot,colorRow(snapshot,zip,2),{artifact:zip}),/数量与记录不一致/);
   const broken={name:'坏文件.zip',blob:new Blob(['PK\u0003\u0004not an archive'],{type:'application/zip'})};await assert.rejects(store.commitColorLogo(snapshot,colorRow(snapshot,broken,2),{artifact:broken}),/无效|不一致/);

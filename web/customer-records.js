@@ -1,9 +1,6 @@
 const PAGE_SIZE = 100;
 const plain = value => value == null ? '' : String(value);
-const dateValue = value => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) ? timestamp : 0;
-};
+const dateValue = value => Number.isFinite(Date.parse(value)) ? Date.parse(value) : 0;
 const COLUMNS = [
   ['recordedAt', '记录时间', 'date'],
   ['customerName', '客户名称', 'name'],
@@ -19,6 +16,7 @@ const COLUMNS = [
 ];
 const SEARCH_FIELDS = ['customerName', 'orderNo', 'productName', 'sku', 'viewLabel', 'logoNames', 'note', 'orderDetails', 'receiver', 'phone', 'address', 'quantity', 'pltFilename', 'filename'];
 const thumbnailSource = value => typeof value === 'string' && value.length < 2 * 1024 * 1024 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
+const recordProofs = record => Array.isArray(record.proofs) ? record.proofs.slice(0, 50).filter(proof => proof && thumbnailSource(proof.thumbnail)).map(proof => ({...proof, thumbnail: thumbnailSource(proof.thumbnail)})) : [];
 const recordType = record => record.recordType === 'color-logo' ? 'color-logo' : 'customer-confirmation';
 const typeLabel = record => recordType(record) === 'color-logo' ? '彩色 LOGO 记录' : '客户确认记录';
 const recordTime = record => record.recordedAt || record.confirmedAt;
@@ -101,16 +99,64 @@ export function createCustomerRecordsView({root, loadRecords, onExport, onDownlo
   const previewTitle = make('h3', '', '客户确认效果图'); previewTitle.id = 'customerRecordPreviewTitle';
   const previewClose = make('button', 'btn btn-secondary', '关闭'); previewClose.type = 'button'; previewClose.onclick = () => preview.close();
   const previewImage = make('img', 'customer-records-preview-image');
+  const previewNavigation = make('div', 'customer-records-preview-navigation');
+  const previewPrevious = make('button', 'btn btn-secondary', '上一款'); previewPrevious.type = 'button';
+  const previewPosition = make('span'); previewPosition.setAttribute('aria-live', 'polite');
+  const previewNext = make('button', 'btn btn-secondary', '下一款'); previewNext.type = 'button';
+  previewNavigation.append(previewPrevious, previewPosition, previewNext); previewNavigation.hidden = true;
   const previewCaption = make('p', 'customer-records-preview-caption');
-  previewHeader.append(previewTitle, previewClose); preview.append(previewHeader, previewImage, previewCaption);
+  previewHeader.append(previewTitle, previewClose); preview.append(previewHeader, previewImage, previewNavigation, previewCaption);
+  const hoverPreview = make('div', 'customer-records-hover-preview'); hoverPreview.hidden = true; hoverPreview.setAttribute('aria-hidden', 'true');
+  const hoverImage = make('img'), hoverCaption = make('p'); hoverPreview.append(hoverImage, hoverCaption);
+  let previewRecord = null, previewProofs = [], previewIndex = 0, hoverAnchor = null;
+  function hideHover() { hoverPreview.hidden = true; hoverAnchor = null; hoverImage.removeAttribute('src'); }
+  function positionHover() {
+    if (hoverPreview.hidden || !hoverAnchor?.getBoundingClientRect) return;
+    const viewport = document.defaultView || globalThis.window, width = viewport?.innerWidth || 1024, height = viewport?.innerHeight || 768;
+    const bounds = hoverAnchor.getBoundingClientRect(), margin = 12, gap = 10;
+    const popupWidth = Math.min(340, width - margin * 2); hoverPreview.style.width = popupWidth + 'px';
+    const popupHeight = hoverPreview.getBoundingClientRect().height;
+    const left = bounds.right + gap + popupWidth <= width - margin ? bounds.right + gap : bounds.left - gap - popupWidth;
+    hoverPreview.style.left = Math.max(margin, Math.min(left, width - popupWidth - margin)) + 'px';
+    hoverPreview.style.top = Math.max(margin, Math.min(bounds.top + bounds.height / 2 - popupHeight / 2, height - popupHeight - margin)) + 'px';
+  }
+  function showHover(button, proof) {
+    if (preview.open) return;
+    hoverAnchor = button; hoverImage.src = proof.thumbnail; hoverImage.alt = plain(proof.productName) || '客户确认效果图';
+    hoverCaption.textContent = [proof.productName, proof.sku, proof.viewLabel].map(plain).filter(Boolean).join(' · ') || '客户确认效果图';
+    hoverPreview.hidden = false; positionHover();
+  }
+  function updatePreview(index) {
+    if (!previewRecord || !previewProofs.length) return;
+    previewIndex = Math.max(0, Math.min(index, previewProofs.length - 1));
+    const proof = previewProofs[previewIndex], color = recordType(previewRecord) === 'color-logo';
+    previewTitle.textContent = recordProofs(previewRecord).length ? [proof.productName || '客户确认效果图', proof.sku].map(plain).filter(Boolean).join(' · ') : color ? '产品 LOGO 效果图' : '客户确认效果图';
+    previewImage.src = proof.thumbnail; previewImage.alt = [proof.productName, proof.viewLabel, color ? '产品 LOGO 效果图' : '确认效果图'].map(plain).filter(Boolean).join(' · ');
+    previewCaption.textContent = [previewRecord.customerName, previewRecord.orderNo, proof.productName, proof.viewLabel, previewRecord.logoNames].map(plain).filter(Boolean).join(' · ');
+    previewNavigation.hidden = previewProofs.length < 2; previewPosition.textContent = `${previewIndex + 1} / ${previewProofs.length}`;
+    previewPrevious.disabled = previewIndex === 0; previewNext.disabled = previewIndex === previewProofs.length - 1;
+  }
+  function openPreview(record, proofs, index) { hideHover(); previewRecord = record; previewProofs = proofs; updatePreview(index); preview.showModal(); }
+  function bindProofPreview(button, record, proofs, index) {
+    button.onclick = () => openPreview(record, proofs, index);
+    button.addEventListener('pointerenter', () => showHover(button, proofs[index]));
+    button.addEventListener('pointerleave', hideHover);
+    button.addEventListener('focus', () => showHover(button, proofs[index]));
+    button.addEventListener('blur', hideHover);
+  }
+  previewPrevious.onclick = () => updatePreview(previewIndex - 1); previewNext.onclick = () => updatePreview(previewIndex + 1);
+  preview.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') { event.preventDefault(); updatePreview(previewIndex - 1); } else if (event.key === 'ArrowRight') { event.preventDefault(); updatePreview(previewIndex + 1); } });
   preview.addEventListener('click', event => { if (event.target === preview) preview.close(); });
-  preview.addEventListener('close', () => previewImage.removeAttribute('src'));
+  preview.addEventListener('close', () => { previewImage.removeAttribute('src'); previewRecord = null; previewProofs = []; });
   footer.append(shown, more); panel.append(toolbar, message, retry, tableWrap, footer); page.append(heading, summary, panel, preview); root.replaceChildren(page);
+  (document.body || page).append(hoverPreview);
+  const viewport = document.defaultView || globalThis.window;
+  viewport?.addEventListener?.('scroll', hideHover, true); viewport?.addEventListener?.('resize', hideHover);
 
   function filteredRecords() {
     const text = searchText(query);
     return records.filter(record => (selectedType === 'all' || recordType(record) === selectedType)
-      && (!text || searchText(typeLabel(record)).includes(text) || SEARCH_FIELDS.some(key => searchText(record[key]).includes(text))));
+      && (!text || searchText(typeLabel(record)).includes(text) || SEARCH_FIELDS.some(key => searchText(record[key]).includes(text)) || Array.isArray(record.proofs) && record.proofs.some(proof => proof && ['productName', 'sku', 'viewLabel'].some(key => searchText(proof[key]).includes(text)))));
   }
   function syncExport(filtered = filteredRecords()) {
     exportButton.disabled = loading || !!failure || exporting || pendingDeletes.size > 0 || !filtered.length || typeof onExport !== 'function';
@@ -132,6 +178,7 @@ export function createCustomerRecordsView({root, loadRecords, onExport, onDownlo
     }
   }
   function render() {
+    hideHover();
     const filtered = filteredRecords();
     root.setAttribute('aria-busy', String(loading));
     metrics[0].textContent = loading ? '—' : String(records.length);
@@ -158,21 +205,31 @@ export function createCustomerRecordsView({root, loadRecords, onExport, onDownlo
         row.append(make('td', 'customer-records-index', String(index + 1)));
         const type = make('td', 'customer-records-type');
         type.append(make('span', 'customer-records-type-badge' + (color ? ' color-logo' : ''), typeLabel(record))); row.append(type);
-        const thumbnail = make('td', 'customer-records-thumbnail'), source = thumbnailSource(record.thumbnail);
-        if (source) {
+        const thumbnail = make('td', 'customer-records-thumbnail'), source = thumbnailSource(record.thumbnail), proofs = recordProofs(record);
+        if (proofs.length > 1) {
+          const collage = make('div', 'customer-records-thumbnail-grid'); collage.dataset.proofCount = String(proofs.length);
+          const columns = proofs.length > 4 ? 3 : 2, shownProofs = proofs.slice(0, 9);
+          collage.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`; collage.style.gridTemplateRows = `repeat(${Math.ceil(shownProofs.length / columns)}, minmax(0, 1fr))`;
+          for (const [proofIndex, proof] of shownProofs.entries()) {
+            const button = make('button', 'customer-records-proof-tile'); button.type = 'button';
+            button.setAttribute('aria-label', '放大查看 ' + (plain(proof.productName) || '产品') + ' 确认效果图'); button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', preview.id);
+            const image = make('img'); image.src = proof.thumbnail; image.alt = plain(proof.productName) || '产品确认效果图'; image.loading = 'lazy'; image.decoding = 'async';
+            image.onerror = () => button.replaceChildren(make('span', 'customer-records-proof-unavailable', '图片无法显示'));
+            button.append(image);
+            if (proofIndex === 8 && proofs.length > 9) button.append(make('span', 'customer-records-proof-more', `+${proofs.length - 9}`));
+            bindProofPreview(button, record, proofs, proofIndex); collage.append(button);
+          }
+          thumbnail.append(collage);
+        } else if (source || proofs.length) {
+          const proof = proofs[0] || {thumbnail: source, productName: record.productName, sku: record.sku, viewLabel: record.viewLabel};
           const imageKind = color ? '产品 LOGO 效果图' : '确认效果图';
           const button = make('button', 'customer-records-thumbnail-button'); button.type = 'button'; button.title = '点击放大查看' + imageKind;
           button.setAttribute('aria-label', '放大查看 ' + (plain(record.customerName) || plain(record.productName) || '客户') + ' 的' + imageKind);
           button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-controls', preview.id);
-          const image = make('img'); image.src = source; image.alt = color ? [plain(record.productName), imageKind].filter(Boolean).join(' · ') : (plain(record.productName) || '产品') + imageKind; image.loading = 'lazy'; image.decoding = 'async'; image.width = 208; image.height = 156;
+          const image = make('img'); image.src = proof.thumbnail; image.alt = color ? [plain(proof.productName), imageKind].filter(Boolean).join(' · ') : (plain(proof.productName) || '产品') + imageKind; image.loading = 'lazy'; image.decoding = 'async'; image.width = 208; image.height = 156;
           image.onerror = () => { thumbnail.replaceChildren(make('span', 'customer-records-no-thumbnail', color ? '产品 LOGO 效果图无法显示' : '缩略图无法显示')); };
           button.append(image, make('span', 'customer-records-thumbnail-hint', '点击放大'));
-          button.onclick = () => {
-            previewTitle.textContent = color ? '产品 LOGO 效果图' : '客户确认效果图';
-            previewImage.src = source; previewImage.alt = image.alt;
-            previewCaption.textContent = [record.customerName, record.orderNo, record.productName, record.logoNames].map(plain).filter(Boolean).join(' · ');
-            preview.showModal();
-          };
+          bindProofPreview(button, record, [proof], 0);
           thumbnail.append(button);
         } else thumbnail.append(make('span', 'customer-records-no-thumbnail' + (color ? ' customer-records-color-summary' : ''), color ? `暂无产品效果图\n彩色 LOGO · ${colorFileCount(record)} 张` : '暂无缩略图'));
         row.append(thumbnail);

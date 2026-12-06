@@ -20,7 +20,7 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
     <div class="finder-layout"><section class="finder-query"><div id="finderDrop" class="finder-drop" tabindex="0" role="button" aria-label="上传、粘贴或拖入商品图片"><svg class="finder-camera" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-camera"/></svg><strong>点击上传商品图片</strong><span>支持多张图片，或粘贴一张多商品截图</span></div><div id="finderControls" class="finder-actions" hidden><button id="finderChoose" class="text-button" type="button">更换图片</button><button id="finderZoom" class="text-button" type="button" disabled>放大框选</button><button id="finderResetCrop" class="text-button" type="button" disabled>恢复整图</button><button id="finderMulti" class="text-button" type="button" aria-pressed="false" disabled>多产品查找</button></div><input id="finderInput" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden>
     <div id="finderImageWrap" class="finder-image-wrap" hidden><canvas id="finderSource" aria-label="拖动框选要查找的商品"></canvas></div><p id="finderCropHint" class="muted" hidden>保留 SKU 图文字和规格，可框去聊天窗口等外框。</p><input id="finderFeatures" aria-label="补充商品关键特征" placeholder="补充特征（可选）：四格、不锈钢、18寸" hidden><div id="finderBatch" class="finder-batch" hidden><p id="finderBatchHint" class="muted">框住一个商品及规格，添加后继续框下一个；也可自动分区长截图。</p><div class="finder-batch-actions"><button id="finderAddRegion" class="btn btn-secondary" type="button">添加框选</button><button id="finderSaveRegion" class="btn btn-secondary" type="button" hidden>更新此商品</button><button id="finderAutoRegions" class="text-button" type="button">自动分区</button></div><div id="finderQueue" class="finder-queue" aria-label="待查找商品"></div></div><p id="finderEvidence" class="muted" hidden></p><div class="finder-submit-row"><button id="finderSearch" class="btn btn-primary finder-submit" type="button" disabled>搜索</button></div>
     <p id="finderStatus" class="finder-status muted" role="status" aria-live="polite"></p><div id="finderHelper" class="finder-helper" hidden><p>大图库使用本机图片缓存。请退出旧版定制交接助手，下载并打开 1.4.0 或更新版本，再点击查找。</p><a href="./downloads/order-helper-macos.zip?v=1.5.7" download>下载 Mac 助手 1.5.7</a><a href="logo-studio-helper://open">打开已安装的助手</a></div></section>
-    <section id="finderResultsSection" class="finder-results-section" hidden><h3>相似产品</h3><p id="finderLibrary" class="muted"></p><p class="muted">核对款式、花色和尺寸后选择。</p><div id="finderEmpty" class="finder-empty">放入商品图后，点击“搜索”。</div><div id="finderResults" class="finder-results"></div></section></div>`;
+    <section id="finderResultsSection" class="finder-results-section" hidden><div class="finder-results-heading"><h3>相似产品</h3><button id="finderRefine" class="finder-refine-button" type="button">补充特征再搜</button></div><p id="finderLibrary" class="muted" hidden></p><div id="finderEmpty" class="finder-empty">放入商品图后自动搜索。</div><div id="finderResults" class="finder-results"></div></section></div>`;
   dialog.setAttribute('aria-labelledby','finderHeading');
   document.body.append(dialog);
   const $=id=>dialog.querySelector('#'+id),canvas=$('finderSource');
@@ -32,16 +32,23 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
     const r=anchor.getBoundingClientRect(),row=anchor.parentElement?.getBoundingClientRect()||r,width=Math.min(360,viewportWidth-pad*2);
     dialog.style.width=`${width}px`;dialog.style.left=`${Math.max(pad,Math.min(row.left,viewportWidth-width-pad))}px`;
     const below=Math.max(0,viewportHeight-r.bottom-8-pad),above=Math.max(0,r.top-8-pad),up=below<240&&above>below;
-    const available=Math.max(0,Math.min(viewportHeight-pad*2,Math.max(80,up?above:below))),height=Math.min(620,available);
+    const available=Math.max(0,Math.min(viewportHeight-pad*2,Math.max(80,up?above:below))),height=Math.min(state?.searchStarted?620:340,available);
     dialog.style.height=`${height}px`;dialog.style.maxHeight=`${available}px`;
     dialog.style.top=`${Math.max(pad,Math.min(up?r.top-8-height:r.bottom+8,viewportHeight-height-pad))}px`;
   }
   const status=(text,error=false)=>{$('finderStatus').textContent=text;$('finderStatus').classList.toggle('error',error);};
+  function revealResults(op){
+    if(op!==generation||!dialog.open||$('finderResultsSection').hidden)return;
+    position();
+    const panel=dialog.getBoundingClientRect(),section=$('finderResultsSection').getBoundingClientRect(),heading=$('finderHeading').getBoundingClientRect();
+    dialog.scrollTop=Math.max(0,(dialog.scrollTop||0)+section.top-panel.top-Math.max(32,heading.height)-12);
+  }
   function invalidate(){generation++;controller?.abort();controller=null;searching=false;loadingFiles=false;}
   function active(op){if(op!==generation||!dialog.open||controller?.signal.aborted||getState().projectId!==state?.projectId)throw aborted();}
   function sync(){
     $('finderSearch').disabled=!state?.image||searching||selecting||loadingFiles||!!gesture||(state.batch&&!state.jobs.length);
-    $('finderSearch').textContent=searching?'搜索中…':state?.batch?`搜索全部（${state.jobs.length}）`:'搜索';
+    $('finderSearch').textContent=searching?'搜索中…':state?.batch?`搜索全部（${state.jobs.length}）`:state?.searchStarted?'重新搜索':'搜索';
+    $('finderRefine').disabled=!state?.image||selecting||loadingFiles;
     $('finderDrop').hidden=!!state?.image;$('finderControls').hidden=!state?.image;$('finderCropHint').hidden=!state?.image;
     $('finderFeatures').hidden=!state?.image;$('finderFeatures').disabled=selecting;
     $('finderChoose').disabled=selecting;$('finderInput').disabled=selecting;$('finderResetCrop').disabled=!state?.image||selecting;
@@ -239,23 +246,34 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
   function renderResults(results,limit=5,target=$('finderResults'),job=null){
     target.replaceChildren();$('finderResultsSection').hidden=false;
     if(!job){$('finderEmpty').hidden=!!results.length;if(!results.length)$('finderEmpty').textContent='没有可显示的候选。请确认图库里有这款产品，或缩小框选范围后重试。';}
+    const resultProjectId=state?.projectId,renderGeneration=generation;
     for(const result of results.slice(0,limit)){
-      const card=document.createElement('article');card.className='finder-card';card.dataset.productId=result.productId;
-      const image=document.createElement('img');image.src=result.thumbnail||result.image;image.alt=[result.sku,result.variant,result.productName].filter(Boolean).join(' ');
-      const info=document.createElement('div'),title=document.createElement('strong'),details=document.createElement('p'),view=document.createElement('span'),choose=document.createElement('button');
-      title.textContent=result.sku||result.productName;title.title=title.textContent;details.textContent=[['reference-photo','photo'].includes(result.catalogEntryKind)?'参考照片':'',result.variant||result.category].filter(Boolean).join(' · ')||result.productName;details.title=[details.textContent,result.sourceFile].filter(Boolean).join(' · ');view.textContent=result.sourceFile||result.label||'产品底图';view.title=view.textContent;view.className='muted';
-      choose.className='btn btn-secondary';choose.type='button';choose.textContent='选用';if(result.matchStatus==='conflict')choose.title='规格或用途不符，请核对后选用';
-      choose.onclick=async()=>{
-        if(selecting||getState().busy)return;if(getState().projectId!==state.projectId)return status('订单已切换，请关闭后重新查找。',true);
-        selecting=true;invalidate();sync();
-        try{await onSelect(result.productId);if(job)job.selectedProductId=result.productId;dialog.close();anchor?.setAttribute('aria-expanded','false');}catch(error){status(error.message||String(error),true);onError(error);}finally{selecting=false;sync();}
+      const card=document.createElement('button');card.className='finder-card';card.type='button';card.dataset.productId=result.productId;
+      const name=[...new Set([result.productName,result.sku,result.variant,result.sourceFile||result.label].filter(Boolean))].join(' · ')||'产品图片';
+      card.title=name;card.setAttribute('aria-label',`选用 ${name}`);card.disabled=selecting||getState().busy;
+      const image=document.createElement('img');image.src=result.image||result.thumbnail;image.alt=name;image.loading='lazy';image.decoding='async';
+      card.onclick=async()=>{
+        if(selecting||getState().busy)return;if(getState().projectId!==resultProjectId||state?.projectId!==resultProjectId)return status('订单已切换，请关闭后重新查找。',true);
+        if(!dialog.open||generation!==renderGeneration)return;
+        selecting=true;invalidate();const selectGeneration=generation;let failed=false;sync();
+        try{
+          await onSelect(result.productId);
+          if(generation!==selectGeneration||getState().projectId!==resultProjectId||state?.projectId!==resultProjectId)return;
+          if(job)job.selectedProductId=result.productId;dialog.close();anchor?.setAttribute('aria-expanded','false');
+        }catch(error){failed=true;if(generation===selectGeneration&&dialog.open)status(error.message||String(error),true);onError(error);}
+        finally{
+          selecting=false;
+          if(failed&&dialog.open&&generation===selectGeneration&&getState().projectId===resultProjectId){
+            if(job)renderBatchResults();else renderResults(results,limit,target,job);
+            const retryTarget=job?Array.from($('finderResults').querySelectorAll('.finder-result-group')).find(group=>group.dataset.queryId===job.id):target;
+            Array.from(retryTarget?.querySelectorAll('.finder-card')||[]).find(button=>button.dataset.productId===result.productId)?.focus({preventScroll:true});
+          }
+          sync();
+        }
       };
-      info.append(title,details,view);
-      const matchLabel=document.createElement('span');matchLabel.className='finder-match-label '+(result.matchStatus==='conflict'?'error':'muted');matchLabel.textContent=result.preferredPhoto?PREFERRED_PRODUCT_PHOTO_LABEL:skuMatchLabel(result);info.append(matchLabel);
-      if(result.matchReasons?.length||result.specConflicts?.length||result.specCoverage?.required){const evidence=document.createElement('span');evidence.className=result.specConflicts?.length?'error':'muted';evidence.textContent=[...(result.matchReasons||[]),...(result.specConflicts||[]),...(result.specCoverage?.required>result.specCoverage?.matched&&!result.specConflicts?.length?['尺寸信息不全']:[])].join(' · ');info.append(evidence);}
-      card.append(image,info,choose);target.append(card);
+      card.append(image);target.append(card);
     }
-    if(results.length>limit){const more=document.createElement('button');more.type='button';more.className='btn btn-quiet full-width';more.textContent='查看更多相似产品';more.onclick=()=>{if(job)job.limit=limit+5;renderResults(results,limit+5,target,job);};target.append(more);}
+    if(results.length>limit){const more=document.createElement('button');more.type='button';more.className='btn btn-quiet full-width finder-results-more';more.textContent='查看更多相似产品';more.onclick=()=>{if(selecting||getState().busy||!dialog.open||generation!==renderGeneration||getState().projectId!==resultProjectId)return;if(job)job.limit=limit+5;renderResults(results,limit+5,target,job);};target.append(more);}
     position();
   }
   async function matchQuery(ready,health,op,query){
@@ -285,26 +303,27 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
       }
       const ranked=rankSkuMatches(ready,response.matches,{...skuSearch,detailMatches:detailSearch.matches,posterMatches:response.posterMatches,subjectMatches:response.subjectMatches,queryText:skuSearch.text,queryFeatures:extra,limit:new Set(ready.map(ref=>ref.productId)).size});
       const results=applyProductPhotoPreferences(resolveProductSearchRegions(ranked,ready),ready);
-      return{results,evidence,message:`已比较 ${new Set(ready.map(ref=>ref.productId)).size} 个可选条目、${ready.length} 张参考图。${[skuSearch.warning,detailSearch.warning].filter(Boolean).map(w=>w+'。').join('')}${results.length?skuSearchStatus(results):'没有可显示的候选，请调整框选范围或检查图库。'}`};
+      return{results,evidence,warnings:[skuSearch.warning,detailSearch.warning].filter(Boolean),message:`已比较 ${new Set(ready.map(ref=>ref.productId)).size} 个可选条目、${ready.length} 张参考图。${[skuSearch.warning,detailSearch.warning].filter(Boolean).map(w=>w+'。').join('')}${results.length?skuSearchStatus(results):'没有可显示的候选，请调整框选范围或检查图库。'}`};
   }
   function renderBatchResults(){
     $('finderResults').replaceChildren();$('finderResultsSection').hidden=false;$('finderEmpty').hidden=true;$('finderEvidence').hidden=true;
     for(const [index,job] of state.jobs.entries()){
       const group=document.createElement('section');group.className='finder-result-group';group.dataset.queryId=job.id;
-      const heading=document.createElement('h4'),image=document.createElement('img'),title=document.createElement('span'),message=document.createElement('p'),results=document.createElement('div');
-      image.src=job.preview;image.alt='';title.textContent=`商品 ${index+1}${job.selectedProductId?' · 已选用':''}`;heading.append(image,title);
-      message.className=job.error?'finder-group-status error':'finder-group-status muted';message.textContent=job.error||(job.result?[job.result.evidence,job.result.message].filter(Boolean).join(' '):job.progress||'等待搜索');results.className='finder-results';
-      group.append(heading,message,results);$('finderResults').append(group);
+      const heading=document.createElement('h4'),results=document.createElement('div');heading.textContent=`商品 ${index+1}`;results.className='finder-results';
+      group.append(heading);
+      if(job.error||job.result&&!job.result.results.length){const message=document.createElement('p');message.className=job.error?'finder-group-status error':'finder-group-status muted';message.textContent=job.error||'没有可显示的候选。请补充商品特征，或缩小框选范围后重试。';group.append(message);}
+      group.append(results);$('finderResults').append(group);
       if(job.result)renderResults(job.result.results,job.limit,results,job);
     }
     position();
   }
   async function search(){
-    if(!state?.image||searching||selecting||loadingFiles||gesture||(state.batch&&!state.jobs.length))return;
+    if(!dialog.open||!state?.image||searching||selecting||loadingFiles||gesture||(state.batch&&!state.jobs.length)||getState().busy)return;
+    if(getState().projectId!==state.projectId)return status('订单已切换，请关闭后重新查找。',true);
     const edit=state.batch&&state.jobs.find(job=>job.id===state.editId);
     if(edit&&(edit.image!==state.image||edit.features!==$('finderFeatures').value.trim()||['x','y','width','height'].some(key=>edit.crop[key]!==state.crop[key])))saveRegion(true);
     const queries=state.batch?state.jobs.map(job=>({...job,crop:{...job.crop}})):[{image:state.image,crop:{...state.crop},features:$('finderFeatures').value.trim()}];
-    invalidate();const op=generation;controller=new AbortController();searching=true;clearResults('正在与图库中的产品比较…');status('正在连接本机助手…');sync();
+    invalidate();const op=generation;controller=new AbortController();searching=true;state.searchStarted=true;let completedSearch=false;clearResults('正在与图库中的产品比较…');status('正在连接本机助手…');sync();
     try{
       const references=searchReferences();if(!references.length)throw new Error('产品图库里还没有可用于识别的底图，请先添加产品。');
       if(references.length>10000)throw new Error('本次参考图超过 10000 张，请缩小产品图库后重试。');
@@ -344,20 +363,22 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
           catch(error){active(op);if(error.name==='AbortError')throw error;job.error=error.message||String(error);job.progress='';}
           renderBatchResults();sync();
         }
-        status(`已完成 ${completed} / ${queries.length} 个商品的查找。${completed<queries.length?'部分商品未完成，可调整范围后重试。':''}${skipped?`另有 ${skipped} 张参考图加载失败，结果可能不完整。`:''}请分别核对候选后选用。`);
+        const warnings=[...new Set(state.jobs.flatMap(job=>job.result?.warnings||[]))];
+        status([completed<queries.length?'部分商品未完成，可补充特征或调整范围后重试。':'',...warnings,skipped?`另有 ${skipped} 张参考图加载失败，结果可能不完整。`:'',state.uploadNotice].filter(Boolean).join(' '));
       }else{
         status('正在比对商品局部结构、文字和规格…');const result=await matchQuery(ready,health,op,queries[0]);active(op);
-        renderResults(result.results);$('finderEvidence').textContent=result.evidence;$('finderEvidence').hidden=!result.evidence;
-        status(result.message+(skipped?`另有 ${skipped} 张加载失败，结果可能不完整。`:''));
+        renderResults(result.results);$('finderEvidence').textContent=result.evidence;$('finderEvidence').hidden=true;
+        status([...result.warnings,skipped?`另有 ${skipped} 张加载失败，结果可能不完整。`:'',state.uploadNotice].filter(Boolean).join(' '));
       }
+      completedSearch=true;
     }catch(error){if(op!==generation||error.name==='AbortError')return;clearResults('查找未完成，可检查提示后重试。');status(error.message||String(error),true);$('finderHelper').hidden=!/助手|连接|1\.[23]\.0/.test(error.message||'');}
-    finally{if(op===generation){searching=false;controller=null;sync();}}
+    finally{if(op===generation){searching=false;controller=null;sync();if(completedSearch)revealResults(op);}}
   }
   async function loadFiles(input){
     if(selecting)return;const files=Array.from(input||[]).filter(supported);
     if(!files.length)return status('请选择 PNG、JPG 或 WebP 商品图片。',true);
-    invalidate();const op=generation;loadingFiles=true;state.image=null;state.jobs=[];state.editId=null;state.batch=files.length>1;gesture=null;$('finderFeatures').value='';clearResults();$('finderImageWrap').hidden=true;status('正在读取图片…');sync();
-    let failed=0;
+    invalidate();const op=generation;loadingFiles=true;state.image=null;state.jobs=[];state.editId=null;state.batch=files.length>1;state.searchStarted=false;state.uploadNotice='';gesture=null;$('finderFeatures').value='';clearResults();$('finderImageWrap').hidden=true;status('正在读取图片…');sync();
+    let failed=0,ready=false;
     try{
       for(const file of files.slice(0,MAX_QUERIES)){
         try{
@@ -369,8 +390,10 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
       }
       active(op);if(!state.image)throw new Error('图片未能读取，请重新选择。');
       $('finderImageWrap').classList.remove('finder-zoomed');$('finderZoom').textContent='放大框选';$('finderImageWrap').hidden=false;draw();updateCropHint();
-      status(state.batch?`已添加 ${state.jobs.length} 张图片，可逐个框选检查后搜索全部。${files.length>MAX_QUERIES?`一次最多 ${MAX_QUERIES} 个商品，仅添加前 ${MAX_QUERIES} 张。`:''}${failed?`${failed} 张读取失败。`:''}`:'图片已就绪，点击搜索或先框选商品。');
+      state.uploadNotice=[files.length>MAX_QUERIES?`一次最多 ${MAX_QUERIES} 个商品，仅添加前 ${MAX_QUERIES} 张。`:'',failed?`${failed} 张图片读取失败，可重新上传。`:''].filter(Boolean).join(' ');
+      status('图片已就绪，正在自动搜索…');ready=true;
     }catch(error){if(op===generation&&error.name!=='AbortError')status(error.message||String(error),true);}finally{if(op===generation){loadingFiles=false;sync();}}
+    if(ready&&op===generation&&dialog.open&&state.projectId===getState().projectId&&!getState().busy&&!selecting)await search();
   }
   $('finderDrop').onclick=()=>{$('finderDrop').focus();$('finderInput').click();};
   $('finderDrop').addEventListener('keydown',event=>{if(['Enter',' '].includes(event.key)){event.preventDefault();$('finderInput').click();}});
@@ -383,6 +406,8 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
   $('finderResetCrop').onclick=()=>{if(!state?.image||selecting)return;invalidate();gesture=null;state.crop=normalizeProductCrop(null,state.image.naturalWidth,state.image.naturalHeight);clearResults();draw();updateCropHint();status('已恢复整图，请重新查找。');sync();};
   $('finderZoom').onclick=()=>{const enlarged=$('finderImageWrap').classList.toggle('finder-zoomed');$('finderZoom').textContent=enlarged?'适合窗口':'放大框选';position();};
   $('finderFeatures').oninput=()=>{if(!state?.image||selecting)return;invalidate();clearResults('商品特征已更新，请重新搜索。');sync();};
+  $('finderFeatures').addEventListener('keydown',event=>{if(event.key!=='Enter'||event.isComposing||event.keyCode===229||event.defaultPrevented)return;event.preventDefault();search();});
+  $('finderRefine').onclick=()=>{if(!state?.image||selecting||loadingFiles)return;dialog.scrollTop=0;$('finderFeatures').focus({preventScroll:true});};
   function close({restoreFocus=true}={}){if(selecting||!dialog.open)return;invalidate();gesture=null;dialog.close();anchor?.setAttribute('aria-expanded','false');if(restoreFocus)anchor?.focus({preventScroll:true});}
   $('finderSearch').onclick=search;$('finderClose').onclick=()=>close();
   dialog.addEventListener('cancel',event=>{event.preventDefault();if(!selecting)close();});dialog.addEventListener('close',()=>{if(dialog.open)return;invalidate();gesture=null;anchor?.setAttribute('aria-expanded','false');sync();});
@@ -405,7 +430,7 @@ export function createProductFinder({anchor=null,getProducts,getState,loadImage,
       for(const key of prepared.keys())if(!currentPrepared.has(key))prepared.delete(key);
       for(const key of identities.keys())if(!currentKeys.has(key))identities.delete(key);
       const restore=state?.batch&&state.projectId===getState().projectId&&state.image;
-      if(!restore){state={projectId:getState().projectId,image:null,crop:null,batch:false,jobs:[],editId:null,nextJob:1,sourceName:'',batchSearched:false};$('finderFeatures').value='';$('finderImageWrap').hidden=true;clearResults('放入商品图后，点击“搜索”。');status('');}
+      if(!restore){state={projectId:getState().projectId,image:null,crop:null,batch:false,jobs:[],editId:null,nextJob:1,sourceName:'',batchSearched:false,searchStarted:false,uploadNotice:''};$('finderFeatures').value='';$('finderImageWrap').hidden=true;clearResults('放入商品图后自动搜索。');status('');}
       gesture=null;$('finderInput').value='';$('finderHelper').hidden=true;
       $('finderLibrary').textContent=`当前图库 ${new Set(references.map(ref=>ref.productId)).size} 个可选条目 · ${references.length} 张参考图`;
       if(!dialog.open)dialog.show();anchor?.setAttribute('aria-expanded','true');

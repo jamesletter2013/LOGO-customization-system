@@ -3,6 +3,7 @@ import {cutoutViewRect,anchoredCutoutView} from './cutout-view-core.js?v=b38bd63
 import {extractLogoPixels,suggestLogoColor,suggestLogoToneThreshold,suggestLogoAutoSettings,suggestLogoBackgroundSettings,colorizeLogoMask} from './cutout-core.js?v=4b37e42401e4';
 import {suggestLogoSmartSettings,suggestLetteringRegions} from './smart-logo-core.js?v=6c3de943ae4d';
 import {renderCutoutPreview} from './cutout-preview.js?v=4f5b616f6556';
+import {createCutoutParameterWindow} from './cutout-parameter-window.js?v=e926ffe09b8b';
 
 export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,renderPreview=renderCutoutPreview}){
   const dialog=document.createElement('dialog');dialog.id='logoEditorDialog';dialog.className='logo-editor-dialog';
@@ -27,7 +28,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
       </div>
       <div id="cutoutImages" class="cutout-images"><section><h3>原图 <span>青色表示保留笔画</span></h3><div class="cutout-scroll"><canvas id="cutoutSource" width="800" height="400" aria-label="原图：滚轮缩放、框选、取色或手工描摹"></canvas></div></section><section><h3>透明预览 <span>可直接擦除或补笔</span></h3><div class="cutout-scroll cutout-checker"><canvas id="cutoutPreview" width="800" height="400" aria-label="透明背景LOGO：滚轮缩放、擦除和补笔"></canvas></div></section></div>
       <p id="cutoutQuality" class="cutout-quality" hidden></p>
-      <details id="cutoutAdvanced" class="cutout-advanced"><summary>高级参数 <span>去底、轮廓精修与精确范围</span></summary><div class="cutout-advanced-body">
+      <details id="cutoutAdvanced" class="cutout-advanced"><summary>高级参数 <span>在独立窗口中调整</span></summary><div id="cutoutAdvancedWindow" class="cutout-advanced-window" popover="manual" role="dialog" aria-modal="false" aria-labelledby="cutoutAdvancedTitle" hidden><div id="cutoutAdvancedHandle" class="cutout-advanced-head"><div><h3 id="cutoutAdvancedTitle">高级参数</h3><span>拖动标题可移动 · 调整后实时预览</span></div><button id="cutoutAdvancedClose" class="btn btn-quiet" type="button" aria-label="关闭高级参数">关闭</button></div><div class="cutout-advanced-body">
         <div class="cutout-controls"><label>去底方式<select id="cutoutMode"><option value="auto">自动识别深浅</option><option value="cartoon">卡通轮廓＋实心字</option><option value="outline">轮廓线稿</option><option value="alpha">保留透明图案（含白色）</option><option value="light">保留浅色字（红底白字）</option><option value="dark">保留深色字（白底黑字）</option><option value="texture">木纹与阴影（暗字辅助）</option><option value="hue">保留同色系（含渐变）</option><option value="color">保留取样颜色</option><option value="background">去掉取样底色</option></select></label><label>深浅阈值 <output id="cutoutThresholdValue">180</output><input id="cutoutThreshold" type="range" min="0.5" max="254.5" step="0.5" value="180"></label><label>过滤半透明杂点 <output id="cutoutAlphaValue">128</output><input id="cutoutAlpha" type="range" min="1" max="255" value="128"></label><label>取色容差 <output id="cutoutToleranceValue">80</output><input id="cutoutTolerance" type="range" min="1" max="440" value="80"></label><label>取样颜色<input id="cutoutColor" type="color" value="#ffffff"></label></div>
         <div class="cutout-advanced-view"><label>轮廓精修<select id="cutoutRefinement"><option value="fine">细节优先（推荐）</option><option value="smooth">柔和边缘</option><option value="none">原始像素</option></select></label><label class="cutout-check-label"><input id="cutoutBlank" type="checkbox">从空白底稿描摹</label><button id="cutoutReset" class="btn btn-quiet" type="button">恢复原图设置</button></div>
         <div id="cutoutDetailControls" class="cutout-hue-controls" hidden><label>线稿细节分界 <output id="cutoutOutlineValue">32</output><input id="cutoutOutline" type="range" min="8" max="120" value="32"></label><label>小缺口检测范围 <output id="cutoutGapValue">3</output><input id="cutoutGap" type="range" min="0" max="8" value="3"></label><p>卡通模式保留轮廓与五官；线稿模式适合局部照片。复杂纹理仍需擦除，黑边文字可用局部处理保留实心。</p></div>
@@ -35,7 +36,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
         <div id="cutoutHueControls" class="cutout-hue-controls" hidden><label>色系范围 <output id="cutoutHueValue">65°</output><input id="cutoutHueTolerance" type="range" min="1" max="180" value="65"></label><label>排除接近白灰的颜色 <output id="cutoutSaturationValue">12%</output><input id="cutoutSaturation" type="range" min="1" max="80" value="12"></label><label>浅色纹路分界 <output id="cutoutMaxLuminanceValue">255</output><input id="cutoutMaxLuminance" type="range" min="0" max="255" value="255"></label><p>分界调低可留出浅色纹路，调高可保留更多高光。可用「取色」更换目标颜色。</p></div>
         <details id="cutoutCoordinates" class="cutout-coordinate-fields"><summary>精确调整保留范围（原图像素）</summary><div class="cutout-coordinates"><label>左 X<input id="cutoutX" type="number" min="0" step="1"></label><label>上 Y<input id="cutoutY" type="number" min="0" step="1"></label><label>宽<input id="cutoutWidth" type="number" min="1" step="1"></label><label>高<input id="cutoutHeight" type="number" min="1" step="1"></label></div></details>
         <div class="cutout-refinement"><p id="cutoutRefinementHint" class="muted"></p></div><p id="cutoutAppearanceHint" class="muted"></p><p class="muted">棋盘格表示透明。彩标去底保留原色；复杂背景需取色、擦除并核对笔画。</p>
-      </div></details>
+      </div></div></details>
     </div>
     <div class="dialog-actions cutout-footer"><p id="cutoutStatus" class="muted" role="status"></p><button id="cutoutAutoDetect" class="btn btn-secondary" type="button" hidden>重新自动识别</button><button id="cutoutApply" class="btn btn-primary" type="button">应用到产品</button></div>`;
   dialog.setAttribute('aria-labelledby','cutoutTitle');
@@ -49,6 +50,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
   const maskCanvas=document.createElement('canvas'),colorCanvas=document.createElement('canvas'),overlayCanvas=document.createElement('canvas');
   let state=null,pixels=null,image=null,result=null,traceablePixels=0,tool='crop',gesture=null,openGeneration=0,applying=false,frame=0,history=[],future=[],rangeBefore=null,polygonPoints=[],expanded=false;
   let viewPan=null,spacePanning=false,viewHand=false,viewPadding=0,initialSnapshot=null,expandFrame=0,showEraseHint=false;
+  const parameterWindow=createCutoutParameterWindow({dialog,trigger:$('cutoutAdvanced'),panel:$('cutoutAdvancedWindow'),handle:$('cutoutAdvancedHandle'),closeButton:$('cutoutAdvancedClose'),canOpen:()=>dialog.open&&!applying});
   const clone=s=>structuredClone(s),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
   const rectangle=(a,b)=>{const x=Math.floor(Math.min(a.x,b.x)),y=Math.floor(Math.min(a.y,b.y));return {x,y,width:Math.max(1,Math.ceil(Math.max(a.x,b.x))-x),height:Math.max(1,Math.ceil(Math.max(a.y,b.y))-y)};};
   const isBrush=()=>tool==='brushErase'||tool==='brushAdd';
@@ -131,7 +133,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
     for(let i=0;i<count;i++)if(seen[i]||base.data[i*4+3]>=128){const at=((top+Math.floor(i/w))*pixels.width+left+i%w)*4;data[at+3]=base.data[i*4+3];}
     return{...extractLogoPixels({width:pixels.width,height:pixels.height,data},{...settings,mode:'alpha'}),mode:'background'};
   }
-  function selectTool(value){if(applying)return;if(gesture)endGesture(null,true);const resume=value===tool&&(viewHand||isLasso()&&penTool.pending);viewHand=false;if(!resume)clearSelection();tool=value;showEraseHint=value==='erase';$('cutoutMoreTools').open=false;if(state){zoom();draw();sync();}else{syncViewTool();syncPolygon();}}
+  function selectTool(value){if(applying)return;if(gesture)endGesture(null,true);const resume=value===tool&&(viewHand||isLasso()&&penTool.pending);viewHand=false;if(!resume)clearSelection();tool=value;showEraseHint=value==='erase';$('cutoutMoreTools').open=false;syncViewTool();syncPolygon();if(state){zoom();draw();sync();}}
   function syncViewTool(){
     $('cutoutPanTool').setAttribute('aria-pressed',String(viewHand));$('cutoutPanTool').disabled=applying||!!gesture||penTool.dragging;
     const viewTip=dialog.querySelector('.cutout-view-tip');if(viewTip)viewTip.textContent=isLasso()&&!viewHand?'钢笔模式 · 缩放后继续落点 · 空格/中键拖动':'放大后直接拖动查看 · 点击编辑工具继续抠图';
@@ -195,9 +197,10 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
   function finishViewPan(){const g=viewPan;viewPan=null;if(g){try{g.canvas.releasePointerCapture?.(g.pointerId);}catch{}}syncViewTool();}
   function clearViewGesture(){spacePanning=false;finishViewPan();}
   function resetScroll(){
-    for(const el of [body,dialog.querySelector('.cutout-context-controls'),dialog.querySelector('.cutout-more-panel'),...dialog.querySelectorAll('.cutout-scroll')])if(el){el.scrollTo?.({top:0,left:0,behavior:'instant'});el.scrollTop=0;el.scrollLeft=0;}
+    for(const el of [body,dialog.querySelector('.cutout-context-controls'),dialog.querySelector('.cutout-more-panel'),dialog.querySelector('.cutout-advanced-body'),...dialog.querySelectorAll('.cutout-scroll')])if(el){el.scrollTo?.({top:0,left:0,behavior:'instant'});el.scrollTop=0;el.scrollLeft=0;}
   }
   function resetEditorView(){
+    parameterWindow.reset();
     if(expandFrame){cancelAnimationFrame(expandFrame);expandFrame=0;}
     if(frame){cancelAnimationFrame(frame);frame=0;}
     if(gesture)endGesture(null,true);
@@ -292,7 +295,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
   $('cutoutPaletteClear').onclick=()=>{if(applying||!state||state.settings.blankBase)return;change(()=>{state.settings.colors=[];state.settings.mode='color';});};
   $('cutoutPanTool').onclick=activateViewHand;
   $('cutoutDismissHint').onclick=()=>{if(applying)return;showEraseHint=false;sync();};
-  for(const id of ['cutoutSmart','cutoutOutlineArtwork','cutoutCartoon','cutoutLettering','cutoutPhoto','cutoutRemoveBackground','cutoutColorCutout','cutoutTexture','cutoutColorAuto','cutoutFlip','cutoutRebuild'])$(id).addEventListener('click',()=>{$('cutoutMoreTools').open=false;if(['cutoutOutlineArtwork','cutoutCartoon','cutoutTexture','cutoutColorAuto'].includes(id))$('cutoutAdvanced').open=true;});
+  for(const id of ['cutoutSmart','cutoutOutlineArtwork','cutoutCartoon','cutoutLettering','cutoutPhoto','cutoutRemoveBackground','cutoutColorCutout','cutoutTexture','cutoutColorAuto','cutoutFlip','cutoutRebuild'])$(id).addEventListener('click',()=>{$('cutoutMoreTools').open=false;if(['cutoutOutlineArtwork','cutoutCartoon','cutoutTexture','cutoutColorAuto'].includes(id)){$('cutoutAdvanced').open=true;parameterWindow.sync();}});
   dialog.addEventListener('pointerdown',e=>{const more=$('cutoutMoreTools');if(more.open&&!more.contains(e.target))more.open=false;});
   $('cutoutPolygonBack').onclick=()=>{if(applying)return;if(isLasso()){penTool.undo();return;}if(!polygonPoints.length)return;polygonPoints.pop();zoom();draw();sync();};
   $('cutoutPolygonCancel').onclick=()=>{if(applying)return;clearSelection();zoom();draw();sync();};
@@ -340,7 +343,7 @@ export function createLogoEditor({loadImage,onApply,onError,onPhoto,onRebuild,re
   $('cutoutInitialReset').onclick=()=>{
     if(applying||!dialog.open||!initialSnapshot||initialSnapshot.owner!==state||initialSnapshot.generation!==openGeneration)return;
     resetEditorView();const before=clone(state.settings);state.settings=clone(initialSnapshot.settings);remember(before);
-    refresh();resetScroll();
+    refresh();zoom();resetScroll();
   };
   $('cutoutMode').onchange=()=>{if($('cutoutMode').value==='hue'){extractColorArtwork();sync();return;}change(()=>{state.settings.keepComponentSeeds=[];state.settings.mode=$('cutoutMode').value;if(state.settings.mode==='auto'){delete state.settings.autoMode;delete state.settings.autoModeVersion;}});};
   $('cutoutFlip').onclick=()=>{if($('cutoutFlip').disabled)return;change(()=>{state.settings.mode=result.mode==='light'?'dark':'light';});};
